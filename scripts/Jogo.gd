@@ -316,6 +316,14 @@ func _criar_sons() -> void:
 	_musica = AudioStreamPlayer.new()
 	_musica.stream = _wav(m, taxa, true)
 	_musica.volume_db = -6.0
+	# Se existir uma trilha em arquivo (ex.: feita no Gemini), ela substitui o drone.
+	for caminho in ["res://assets/musica/fundo.ogg", "res://assets/musica/fundo.mp3"]:
+		if ResourceLoader.exists(caminho):
+			var trilha = load(caminho)
+			trilha.loop = true
+			_musica.stream = trilha
+			_musica.volume_db = -10.0
+			break
 	add_child(_musica)
 
 	_sons["blip"] = _tom([880], 0.05, "quadrada", 0.18)

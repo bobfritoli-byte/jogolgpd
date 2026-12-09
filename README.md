@@ -10,7 +10,8 @@ Feito para treinamento de colaboradores da área da saúde e para o público em 
 (dados de saúde são dados sensíveis pela LGPD).
 
 ## Jogar
-- **Online:** publique `build/web` (veja [deploy/DEPLOY_OCI.md](deploy/DEPLOY_OCI.md)).
+- **Online:** publique `build/web` (veja [deploy/DEPLOY_OCI.md](deploy/DEPLOY_OCI.md) ou, para o Claude Code fazer por você, [deploy/GUIA_CLAUDE_OCI.md](deploy/GUIA_CLAUDE_OCI.md)).
+- **Música:** coloque `assets/musica/fundo.ogg` ou `fundo.mp3` e exporte de novo; sem arquivo, toca a trilha sintetizada.
 - **No computador:** `python deploy/servidor_local.py` e abra http://localhost:8060.
 - **No editor:** abra a pasta no Godot 4.3 e aperte F5.
 
