@@ -2,3 +2,6 @@ Coloque aqui a música de fundo com o nome fundo.ogg ou fundo.mp3.
 Ela toca em loop no lugar do drone sintetizado (scripts/Jogo.gd).
 Depois de trocar a música, exporte de novo (deploy/exportar.sh) e publique.
 Sem arquivo aqui, o jogo usa a trilha gerada por código.
+
+fundo.ogg: "The Late Shift", gerada no Gemini pelo dono do projeto.
+Cortado o silêncio final (2,7 s) e convertido para OGG Vorbis para o loop emendar.

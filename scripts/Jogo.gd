@@ -322,7 +322,7 @@ func _criar_sons() -> void:
 			var trilha = load(caminho)
 			trilha.loop = true
 			_musica.stream = trilha
-			_musica.volume_db = -10.0
+			_musica.volume_db = -12.0
 			break
 	add_child(_musica)
 
