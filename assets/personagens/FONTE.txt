@@ -1,0 +1,16 @@
+Personagens gerados no PixelLab (pixellab.ai), Character Creator v3,
+64x64 px, visao lateral (Sidescroller), contorno preto, 8 direcoes.
+Baixados de backblaze.pixellab.ai (pasta rotations/ de cada personagem).
+
+pasta           id no PixelLab                         descricao
+detetive        d9a09f34-806e-40fd-a3db-ab360f3a59bc   jogador: detetive noir de sobretudo
+recepcionista   47ccdcfa-6f53-41e9-8a60-3e727c712dfa   vitima: recepcionista de clinica
+golpista        214011be-dc7f-4aab-af8b-997596272a1d   golpista de moletom com capuz
+informante      4d6f2f8a-11b9-409b-9b14-919392e7c206   analista de seguranca do hospital
+
+Animacoes do detetive (so direcao leste; no jogo, espelhar para oeste),
+modelo PixMiniMax, quadros de 88x88 em detetive/anim/<nome>/N.png:
+  parado    8 quadros  id 799afa7c-24b3-4899-9c7c-e6d4a6fe9ca1  (Idle)
+  andar     8 quadros  id efae0e2e-7a1b-4ee0-a0da-81b040b61bcd  (Walking)
+  examinar  9 quadros  id 5c7f6ba4-6834-4aa8-a9d2-78a3977676e9  (Custom: tira a lupa
+            do casaco, se inclina e examina uma pista de perto, depois abaixa)
