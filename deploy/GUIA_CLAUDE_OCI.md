@@ -53,9 +53,13 @@ No final, me mostre o link do jogo funcionando.
 - Publicar = servir `build/web/` como arquivos estáticos com nginx. O jogo foi exportado
   **sem threads**, então **não** precisa de cabeçalhos COOP/COEP; precisa só do MIME
   `application/wasm` para `.wasm` (já está em `deploy/nginx.conf`).
+- O jogo tem **autocadastro** (nome, de onde é, e-mail) e envia as notas para uma API
+  em Python (`deploy/api.py`, só biblioteca padrão + SQLite), atrás do nginx em `/api/`.
+  O painel dos participantes fica em `/admin`.
 - O script `deploy/instalar_oci.sh` faz a instalação na VM (Ubuntu ou Oracle Linux):
-  instala o nginx, copia o jogo para `/var/www/detetive-lgpd`, libera a porta 80 no
-  firewall da VM (iptables/firewalld e SELinux) e reinicia o nginx.
+  instala o nginx e a API (serviço systemd `detetive-lgpd-api`, porta local 8070),
+  gera a senha do `/admin`, copia o jogo para `/var/www/detetive-lgpd`, libera a porta 80
+  no firewall da VM (iptables/firewalld e SELinux) e reinicia tudo.
 
 ### Regras
 - **Não** altere o código do jogo nem faça commit/push sem o usuário pedir.
@@ -64,6 +68,9 @@ No final, me mostre o link do jogo funcionando.
   explícita do usuário. Se a porta 80 estiver fechada na OCI, explique o passo e peça
   que o usuário faça no console.
 - Mostre ao usuário cada comando que roda na VM e o resultado resumido.
+- A senha do `/admin` aparece **uma vez** no final do script: entregue ao usuário e não
+  a grave em arquivos do repositório. Não faça cadastros falsos no servidor de produção,
+  exceto um de teste que você apague depois pelo painel.
 
 ### Passo 1 · Clonar e conferir o build
 ```bash
@@ -107,6 +114,12 @@ ssh -i <CHAVE> ubuntu@<IP> "curl -sI http://localhost/ | head -1; curl -sI http:
 ```
 Esperado: `HTTP/1.1 200 OK` e `Content-Type: application/wasm`.
 
+API e painel:
+```bash
+ssh -i <CHAVE> ubuntu@<IP> "curl -s http://localhost/api/saude; curl -s -o /dev/null -w '%{http_code}\n' http://localhost/admin"
+```
+Esperado: `{"ok": true}` e `401` (o painel pede senha).
+
 Do notebook (de fora):
 ```bash
 curl -sI http://<IP>/ | head -1
@@ -125,6 +138,12 @@ Quando o repositório mudar (por exemplo, uma música nova):
 ```bash
 ssh -i <CHAVE> ubuntu@<IP> "cd ~/jogolgpd && git pull && sudo bash deploy/instalar_oci.sh"
 ```
+
+### Passo 4b · Entregar ao usuário
+- Link de convite: `http://<IP>/` (quem abre faz o próprio cadastro e joga).
+- Painel: `http://<IP>/admin`, usuário `admin`, senha mostrada pelo script.
+- Lembre o usuário de revisar `/etc/detetive-lgpd/aviso_privacidade.txt` com a DPO da
+  organização antes de divulgar o link, e de usar HTTPS se tiver domínio.
 
 ### Opcional · HTTPS (só se o usuário tiver um domínio)
 1. O usuário aponta o domínio (registro A) para o IP e libera a porta 443 na Security List.
@@ -146,3 +165,14 @@ docker run -d --restart unless-stopped -p 80:80 --name detetive-lgpd detetive-lg
 3. Exporte: `GODOT=/caminho/do/godot deploy/exportar.sh`.
 4. Teste: `godot --headless --path . res://tests/teste.tscn` deve terminar com `0 falha(s)`.
 5. Com autorização do usuário: commit, push e o Passo 5 acima.
+
+## Atualizar uma instalação existente
+
+Rodar o instalador de novo é seguro: ele copia a nova `api.py` e o novo `build/web`, e o
+banco é migrado sozinho na primeira inicialização (colunas e tabela de respostas novas;
+os dados antigos ficam). A senha do `/admin` continua a mesma. Depois, confira
+`/api/ranking` e as exportações em `/admin` (veja `DADOS_DASHBOARD.md`).
+
+O instalador **não sobrescreve** um aviso de privacidade já editado em
+`/etc/detetive-lgpd/aviso_privacidade.txt`. Numa instalação antiga, acrescente o parágrafo
+sobre o ranking e as respostas (veja `deploy/aviso_privacidade.txt`) e revise com a DPO.

@@ -67,7 +67,9 @@ func _process(_delta: float) -> void:
 		_balao.text = texto
 		_balao.reset_size()
 	_balao.visible = true
-	_balao.position = Vector2(round(detetive.position.x - _balao.size.x / 2.0), detetive.position.y - 96)
+	var centro := camera.get_screen_center_position().x
+	var x := clampf(detetive.position.x - _balao.size.x / 2.0, centro - 316.0, centro + 316.0 - _balao.size.x)
+	_balao.position = Vector2(round(x), detetive.position.y - 96)
 	if Input.is_action_just_pressed("interagir"):
 		interagir()
 

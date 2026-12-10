@@ -2,3 +2,5 @@
 *.tmp
 /android/
 .claude/
+*.db
+*.db-journal

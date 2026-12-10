@@ -1,5 +1,10 @@
 # Publicar o Detetive LGPD na OCI (Oracle Cloud)
 
+> **Desde o Caso 3, o jogo tem autocadastro.** Além dos arquivos estáticos, a VM roda
+> uma API pequena em Python (`deploy/api.py`, só biblioteca padrão + SQLite) que guarda
+> nome, origem, e-mail e notas. O `instalar_oci.sh` instala tudo: nginx, a API como
+> serviço `detetive-lgpd-api` e a senha do painel `/admin`.
+
 **Sim, roda em Linux.** O jogo é exportado para a Web (HTML + JavaScript + WebAssembly)
 e fica pronto na pasta `build/web`. O servidor só entrega arquivos estáticos; quem roda
 o jogo é o navegador de cada jogador (computador ou celular). Qualquer VM Linux da OCI,
@@ -29,9 +34,25 @@ cd jogolgpd
 sudo bash deploy/instalar_oci.sh
 ```
 
-O script instala o nginx, copia `build/web` para `/var/www/detetive-lgpd`, libera a
+O script instala o nginx e a API, copia `build/web` para `/var/www/detetive-lgpd`, libera a
 porta 80 no firewall da própria VM (iptables no Ubuntu, firewalld e SELinux no Oracle
-Linux) e mostra o endereço para abrir no navegador.
+Linux) e mostra no final:
+- o **link de convite** (`http://IP/`), que é o que você manda para os participantes;
+- o **painel** `http://IP/admin` (usuário `admin`) e a **senha**, que aparece só na
+  primeira instalação (depois: `sudo cat /etc/detetive-lgpd/admin_senha`).
+
+No painel você vê quem se cadastrou, a melhor nota de cada caso, baixa a planilha (CSV)
+e apaga participantes que pedirem a exclusão dos dados.
+
+**Antes de divulgar o link:** revise o aviso de privacidade com a encarregada de dados
+(DPO) da sua organização. Ele fica em `/etc/detetive-lgpd/aviso_privacidade.txt` na VM
+e o jogo lê a versão atual a cada cadastro (não precisa exportar de novo).
+
+**Use HTTPS se possível** (seção abaixo): sem ele, a senha do painel e os e-mails dos
+participantes trafegam sem criptografia.
+
+Os dados ficam em `/var/lib/detetive-lgpd/dados.db`. Para backup:
+`sudo cp /var/lib/detetive-lgpd/dados.db ~/backup-$(date +%F).db`.
 
 ### 4. Atualizar depois de mudar o jogo
 No seu computador: exporte de novo (`deploy/exportar.sh`), faça commit e push.
@@ -45,8 +66,10 @@ cd jogolgpd && git pull && sudo bash deploy/instalar_oci.sh
 
 ```bash
 docker build -t detetive-lgpd .
-docker run -d --restart unless-stopped -p 80:80 --name detetive-lgpd detetive-lgpd
+docker run -d --restart unless-stopped -p 80:8060 -v detetive-dados:/dados \
+  -e ADMIN_SENHA='escolha-uma-senha-forte' --name detetive-lgpd detetive-lgpd
 ```
+O contêiner serve o jogo e a API na mesma porta; os dados ficam no volume `detetive-dados`.
 
 A porta 80 precisa estar liberada na Security List e no firewall da VM, como acima.
 
@@ -64,7 +87,20 @@ sudo certbot --nginx -d seu.dominio.com.br
 | O navegador não conecta | Porta 80 fechada na Security List ou no firewall da VM |
 | Tela preta, erro de "wasm" no console | Servidor sem o tipo `application/wasm` (o `deploy/nginx.conf` já resolve) |
 | 403 Forbidden no Oracle Linux | SELinux: o script roda `chcon`; rode de novo |
+| Cadastro diz "sem conexão com o servidor" | API parada: `sudo systemctl status detetive-lgpd-api` e `sudo journalctl -u detetive-lgpd-api -n 30` |
+| 502 Bad Gateway em /api | Mesma causa: a API não está rodando na porta 8070 |
 | Jogo antigo depois de atualizar | Cache do navegador: Ctrl+F5 |
 
 O jogo não precisa dos cabeçalhos COOP/COEP: ele foi exportado sem threads
 (`variant/thread_support=false`), justamente para funcionar em qualquer servidor.
+
+## Atualizar uma instalação existente
+
+Rodar o instalador de novo é seguro: ele copia a nova `api.py` e o novo `build/web`, e o
+banco é migrado sozinho na primeira inicialização (colunas e tabela de respostas novas;
+os dados antigos ficam). A senha do `/admin` continua a mesma. Depois, confira
+`/api/ranking` e as exportações em `/admin` (veja `DADOS_DASHBOARD.md`).
+
+O instalador **não sobrescreve** um aviso de privacidade já editado em
+`/etc/detetive-lgpd/aviso_privacidade.txt`. Numa instalação antiga, acrescente o parágrafo
+sobre o ranking e as respostas (veja `deploy/aviso_privacidade.txt`) e revise com a DPO.

@@ -14,3 +14,4 @@ modelo PixMiniMax, quadros de 88x88 em detetive/anim/<nome>/N.png:
   andar     8 quadros  id efae0e2e-7a1b-4ee0-a0da-81b040b61bcd  (Walking)
   examinar  9 quadros  id 5c7f6ba4-6834-4aa8-a9d2-78a3977676e9  (Custom: tira a lupa
             do casaco, se inclina e examina uma pista de perto, depois abaixa)
+juliana         699dfc8b-cd19-4deb-99c9-f5f43c6dc397   encarregada de dados (DPO) da clinica

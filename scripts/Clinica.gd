@@ -102,7 +102,7 @@ func _falar_iris() -> void:
 	await atue.concluido
 	etapa = 3
 	await Jogo.dialogo.falar([
-		["Íris", "Vou registrar o incidente com o nosso encarregado de dados, o DPO, e publicar um alerta nos canais oficiais da Horizonte."],
+		["Íris", "Vou registrar o incidente com a nossa encarregada de dados, a Juliana, que é a DPO da clínica, e publicar um alerta nos canais oficiais da Horizonte."],
 		["Íris", "E lembre: se a empresa não esclarecer um titular sobre um vazamento comprovado, ele pode recorrer à ANPD."],
 	])
 	Jogo.anotar("anpd", "Sem resposta? Procure a ANPD",
@@ -142,21 +142,7 @@ func _quiz() -> void:
 			"e": "Incidente se comunica logo ao encarregado de dados e à segurança, pelo canal interno. Espalhar prints aumenta o vazamento; esconder atrasa a resposta.",
 		},
 	]
-	var acertos := 0
-	for q in perguntas:
-		var primeira := true
-		while true:
-			var r: int = await Jogo.dialogo.escolher("Íris", q["p"], q["o"])
-			if r == int(q["c"]):
-				Jogo.som("acerto")
-				if primeira:
-					acertos += 1
-				await Jogo.dialogo.falar([["Íris", ("Isso! " if primeira else "Agora sim. ") + str(q["e"])]])
-				break
-			Jogo.som("erro")
-			primeira = false
-			await Jogo.dialogo.falar([["Íris", "Hmm, não. Pense de novo: " + str(q["e"]).split(".")[0] + "."]])
-	Jogo.registrar("quiz", acertos * 10)
+	await Jogo.quiz("Íris", perguntas, "quiz", "incidentes")
 	Jogo.anotar("entender", "Entenda o vazamento",
 		"Procure entender quais dados vazaram, quando o vazamento ocorreu e quais medidas de mitigação a empresa adotou. Depois, execute as medidas que ela recomendar.")
 	Jogo.anotar("dpo", "Viu um incidente? Avise o encarregado",

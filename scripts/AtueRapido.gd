@@ -44,6 +44,7 @@ var _resultado: PanelContainer
 func _ready() -> void:
 	layer = 15
 	Jogo.bloquear()
+	Jogo.esconder_aviso()
 	var fundo := ColorRect.new()
 	fundo.color = Color(0.03, 0.02, 0.04, 0.97)
 	fundo.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -167,6 +168,8 @@ func _escolheu(i: int, b: Button) -> void:
 		return
 	var a: Array = ACOES[i]
 	b.disabled = true
+	if not a[1]:
+		Jogo.responder("acao_errada.%d" % i, "resposta_incidente", false)
 	if a[1]:
 		_certas.append(i)
 		Jogo.som("acerto")
@@ -193,6 +196,9 @@ func _terminar(completo: bool) -> void:
 	_rodando = false
 	var bonus := int(round(maxf(_restante, 0.0) / TEMPO * 15.0)) if completo else 0
 	Jogo.registrar("acao", 10 * _certas.size() - 5 * _erros + bonus)
+	for k in ACOES.size():
+		if ACOES[k][1]:
+			Jogo.responder("acao.%d" % k, "resposta_incidente", _certas.has(k))
 	Jogo.perdidas.clear()
 	var plano := ""
 	var n := 1

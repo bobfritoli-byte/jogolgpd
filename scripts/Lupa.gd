@@ -1,6 +1,7 @@
 class_name Lupa
 extends CanvasLayer
-## Minigame da lupa: clicar nas partes do SMS falso que denunciam o golpe.
+## Minigame da lupa: clicar nas partes que denunciam o golpe. Modelo "sms"
+## (Caso 2, SMS falso) ou "escuta" (Caso 3, gravação de uma ligação).
 
 signal concluido
 
@@ -25,10 +26,41 @@ const NEUTROS := {
 	"operadora": "Isso é só a barra de status do celular.",
 }
 
+## Pistas da gravação da ligação do falso suporte (Caso 3).
+const PISTAS_ESCUTA := {
+	"numero": ["Número externo e desconhecido",
+		"A TI da clínica liga do ramal interno. Uma ligação de número externo dizendo ser \"do suporte\" já merece desconfiança: desligue e ligue você no ramal oficial."],
+	"chefe": ["Usa o nome da chefia",
+		"Citar o nome da coordenadora faz parecer autorizado. Nomes de chefes estão em redes sociais e vazamentos: isso não prova nada."],
+	"urgencia": ["Medo e pressa",
+		"\"Seu computador está sob ataque\" e \"o sistema vai cair\" servem para você agir sem pensar. Suporte de verdade segue o processo, mesmo com pressa."],
+	"remoto": ["Pede para instalar acesso remoto",
+		"Programa de acesso remoto dá ao outro lado o controle do computador. Nunca instale a pedido de quem ligou para você."],
+	"codigo": ["Pede o código de verificação",
+		"O código que chega por SMS é a segunda etapa da SUA conta. Quem tem o código entra como você. Nunca passe para ninguém, nem para \"o suporte\"."],
+	"segredo": ["Pede segredo e pula o processo",
+		"\"Não precisa abrir chamado nem avisar ninguém\" é para ninguém perceber. Todo atendimento de TI de verdade tem registro (chamado)."],
+}
+const NEUTROS_ESCUTA := {
+	"duracao": "A data e a duração da ligação não dizem nada sobre ela ser golpe.",
+	"marca": "Dizer o nome da empresa é fácil para qualquer um. Isso sozinho não prova nada: veja o que a pessoa PEDE.",
+	"cordial": "Ser educado não é sinal de golpe nem de honestidade. Golpistas costumam ser muito simpáticos.",
+	"central": "Isso é só o cabeçalho da gravação da central telefônica.",
+}
+
+var modelo := "sms"
+var pistas: Dictionary = PISTAS
+var neutros: Dictionary = NEUTROS
+var categoria := "lupa"
+var tema := "phishing"
+## Configuração livre (casos por roteiro): titulo, instrucao, dica_inicial,
+## cabecalho (lista de [id, texto]) e linhas (lista de [rotulo, id, texto]).
+var config := {}
 var achadas := {}
 var erros := 0
 var dicas := 0
 var _hover := ""
+var _com_dica := {}
 var _dica := ""
 var _cabecalho: RichTextLabel
 var _mensagem: RichTextLabel
@@ -39,9 +71,32 @@ var _bt_fim: Button
 var _bt_dica: Button
 
 
+## Configura a lupa para a gravação da ligação (Caso 3).
+func para_escuta() -> Lupa:
+	modelo = "escuta"
+	pistas = PISTAS_ESCUTA
+	neutros = NEUTROS_ESCUTA
+	categoria = "escuta"
+	tema = "engenharia_social"
+	return self
+
+
+## Configura a lupa a partir de um roteiro (casos 4 em diante).
+func para(cfg: Dictionary) -> Lupa:
+	modelo = "custom"
+	config = cfg
+	pistas = cfg["pistas"]
+	neutros = cfg["neutros"]
+	categoria = cfg["cat"]
+	tema = cfg.get("tema", "phishing")
+	return self
+
+
 func _ready() -> void:
 	layer = 15
+	var escuta := modelo != "sms"
 	Jogo.bloquear()
+	Jogo.esconder_aviso()
 	_cursor_lupa()
 	var fundo := ColorRect.new()
 	fundo.color = Color(0, 0, 0, 0.78)
@@ -50,8 +105,8 @@ func _ready() -> void:
 
 	# celular
 	var cel := Panel.new()
-	cel.position = Vector2(40, 12)
-	cel.size = Vector2(230, 336)
+	cel.position = Vector2(12 if escuta else 40, 12)
+	cel.size = Vector2(266 if escuta else 230, 336)
 	var sc := Jogo.caixa(Color(0.06, 0.07, 0.09), Color(0.35, 0.37, 0.42), 3)
 	sc.set_corner_radius_all(16)
 	cel.add_theme_stylebox_override("panel", sc)
@@ -59,25 +114,32 @@ func _ready() -> void:
 	var tela := ColorRect.new()
 	tela.color = Color(0.92, 0.93, 0.95)
 	tela.position = Vector2(8, 16)
-	tela.size = Vector2(214, 304)
+	tela.size = Vector2(cel.size.x - 16, 304)
 	cel.add_child(tela)
 
-	_cabecalho = _rich(Vector2(14, 18), Vector2(202, 58))
+	_cabecalho = _rich(Vector2(14, 18), Vector2(cel.size.x - 28, 58))
 	cel.add_child(_cabecalho)
 	var balao := Panel.new()
 	var sb := Jogo.caixa(Color(0.82, 0.86, 0.9), Color(0.82, 0.86, 0.9))
 	sb.set_corner_radius_all(10)
 	balao.add_theme_stylebox_override("panel", sb)
 	balao.position = Vector2(16, 82)
-	balao.size = Vector2(196, 228)
+	balao.size = Vector2(cel.size.x - 34, 228)
 	cel.add_child(balao)
-	_mensagem = _rich(Vector2(24, 88), Vector2(182, 218))
+	_mensagem = _rich(Vector2(24, 88), Vector2(cel.size.x - 48, 218))
+	if escuta:
+		_mensagem.add_theme_constant_override("paragraph_separation", 2)
+		_mensagem.add_theme_font_size_override("normal_font_size", 9)
+		_mensagem.add_theme_font_size_override("bold_font_size", 9)
 	cel.add_child(_mensagem)
 
 	# painel do detetive
 	var painel := PanelContainer.new()
 	painel.position = Vector2(286, 12)
 	painel.custom_minimum_size = Vector2(342, 336)
+	if escuta:
+		painel.position.x = 290
+		painel.custom_minimum_size.x = 338
 	add_child(painel)
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 6)
@@ -89,6 +151,12 @@ func _ready() -> void:
 	v.add_child(t)
 	var instr := Label.new()
 	instr.text = "Clique nas partes do SMS que denunciam o golpe. Cuidado: clicar no que é normal conta como erro."
+	if escuta:
+		t.text = "ESCUTA DO DETETIVE"
+		instr.text = "Gravação da ligação de ontem para a recepção. Clique nas falas que denunciam o golpe. Clicar no que é normal conta como erro."
+	if modelo == "custom":
+		t.text = str(config.get("titulo", "LUPA DO DETETIVE"))
+		instr.text = str(config.get("instrucao", "Clique nos trechos que denunciam o golpe. Clicar no que é normal conta como erro."))
 	instr.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	instr.custom_minimum_size = Vector2(326, 0)
 	instr.add_theme_font_size_override("font_size", 11)
@@ -107,6 +175,10 @@ func _ready() -> void:
 	iv.add_child(_info_titulo)
 	_info_texto = Label.new()
 	_info_texto.text = "Leia a mensagem com calma. O que ela pede? Quem mandou? Para onde o link leva?"
+	if escuta:
+		_info_texto.text = "Quem ligou? De onde? O que a pessoa pediu? Que sentimento ela tentou provocar?"
+	if modelo == "custom":
+		_info_texto.text = str(config.get("dica_inicial", "Quem mandou? O que pede? Para onde leva? Que sentimento tenta provocar?"))
 	_info_texto.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_info_texto.custom_minimum_size = Vector2(310, 0)
 	_info_texto.add_theme_font_size_override("font_size", 11)
@@ -155,6 +227,36 @@ func _trecho(id: String, texto: String) -> String:
 
 
 func _atualizar() -> void:
+	_contagem.text = "Pistas encontradas: %d/%d    Erros: %d" % [achadas.size(), pistas.size(), erros]
+	if modelo == "custom":
+		var cab: Array = config.get("cabecalho", [])
+		var partes: Array = []
+		for k in cab.size():
+			var trecho := _trecho(cab[k][0], cab[k][1])
+			partes.append(("[b]%s[/b]" % trecho) if k == 1 else ("[font_size=9]%s[/font_size]" % trecho))
+		_cabecalho.text = "[center]" + "\n".join(partes) + "[/center]"
+		var linhas: Array = []
+		for l in config["linhas"]:
+			var rot := str(l[0])
+			linhas.append(("[b]%s[/b] " % rot if rot != "" else "") + _trecho(l[1], l[2]))
+		_mensagem.text = "\n".join(linhas)
+		return
+	if modelo == "escuta":
+		_cabecalho.text = "[font_size=9]%s[/font_size]\n[center][b]%s[/b]\n[font_size=9]%s[/font_size][/center]" % [
+			_trecho("central", "CENTRAL · gravação · ramal 2101 (recepção)"),
+			_trecho("numero", "(11) 3090-4417 · externo"),
+			_trecho("duracao", "ontem, 22:41 · 6 min"),
+		]
+		_mensagem.text = "[b]Voz:[/b] %s\n[b]Voz:[/b] %s\n[b]Voz:[/b] %s\n[b]Voz:[/b] %s\n[b]Voz:[/b] %s\n[b]Voz:[/b] %s\n[b]Recepção:[/b] %s" % [
+			_trecho("marca", "Boa noite, é o Rafael, do suporte de TI da Horizonte."),
+			_trecho("chefe", "A Dra. Helena, sua coordenadora, mandou resolver hoje."),
+			_trecho("urgencia", "Seu computador está sob ataque. Se não corrigir agora, o sistema cai."),
+			_trecho("remoto", "Instala o programa do site acessofacil-suporte.com e me passa o número."),
+			_trecho("codigo", "Chegou um código no seu celular? Me fala para validar seu usuário."),
+			_trecho("segredo", "Não precisa abrir chamado nem avisar ninguém."),
+			_trecho("cordial", "Tá bom. Obrigada, boa noite."),
+		]
+		return
 	_cabecalho.text = "[font_size=9]%s[/font_size]\n[center][b]%s[/b]\n[font_size=9]SMS · %s[/font_size][/center]" % [
 		_trecho("operadora", "Nova Tel 4G          23:47    62%"),
 		_trecho("remetente", "+55 11 98472-3310"),
@@ -169,7 +271,6 @@ func _atualizar() -> void:
 		_trecho("pix", "Depois, pague a taxa de reativação de R$ 89,90 via Pix para a chave 7f3a-91c2-e04b."),
 		_trecho("assinatura", "Equipe Horizonte"),
 	]
-	_contagem.text = "Pistas encontradas: %d/%d    Erros: %d" % [achadas.size(), PISTAS.size(), erros]
 
 
 func _passou(id: String) -> void:
@@ -180,8 +281,8 @@ func _passou(id: String) -> void:
 
 func _clicou(meta) -> void:
 	var id := str(meta)
-	if PISTAS.has(id):
-		var p: Array = PISTAS[id]
+	if pistas.has(id):
+		var p: Array = pistas[id]
 		if not achadas.has(id):
 			achadas[id] = true
 			Jogo.som("acerto")
@@ -189,16 +290,17 @@ func _clicou(meta) -> void:
 			if _dica == id:
 				_dica = ""
 		_info(p[0], p[1], Color(0.5, 0.95, 0.6))
-		if achadas.size() == PISTAS.size():
+		if achadas.size() == pistas.size():
 			_bt_fim.disabled = false
 			_bt_dica.disabled = true
 			_bt_fim.grab_focus()
 			_info_texto.text += "\n\nVocê achou todos os sinais de golpe!"
 			Jogo.som("vitoria")
-	elif NEUTROS.has(id):
+	elif neutros.has(id):
+		Jogo.responder("%s.neutro.%s" % [categoria, id], tema, false)
 		erros += 1
 		Jogo.som("erro")
-		_info("Isso não é pista", NEUTROS[id], Color(1, 0.6, 0.4))
+		_info("Isso não é pista", neutros[id], Color(1, 0.6, 0.4))
 	_atualizar()
 
 
@@ -209,9 +311,10 @@ func _info(titulo: String, texto: String, cor: Color) -> void:
 
 
 func _pedir_dica() -> void:
-	for id in PISTAS:
+	for id in pistas:
 		if not achadas.has(id):
 			_dica = id
+			_com_dica[id] = true
 			dicas += 1
 			Jogo.som("blip")
 			_info("Dica", "Olhe o trecho destacado em amarelo. Por que ele é suspeito? Clique nele.", Color(1, 0.85, 0.35))
@@ -220,7 +323,9 @@ func _pedir_dica() -> void:
 
 
 func _concluir() -> void:
-	Jogo.registrar("lupa", 10 * achadas.size() - 3 * erros - 5 * dicas)
+	Jogo.registrar(categoria, 10 * achadas.size() - 3 * erros - 5 * dicas)
+	for id in pistas:
+		Jogo.responder("%s.%s" % [categoria, id], tema, achadas.has(id) and not _com_dica.has(id))
 	Input.set_custom_mouse_cursor(null)
 	Input.set_custom_mouse_cursor(null, Input.CURSOR_POINTING_HAND)
 	Jogo.som("blip")

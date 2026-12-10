@@ -74,6 +74,8 @@ func _falar_golpista() -> void:
 		"Pegar o link do site \"grátis\"",
 		"Recusar: comprar dados vazados alimenta o crime",
 	])
+	Jogo.responder("golpista", "dados_vazados", i == 2)
+	Jogo.responder("telao_lido", "canais_oficiais", Jogo.pontos.has("telao"))
 	if i == 2:
 		Jogo.registrar("golpista", 10)
 		Jogo.som("acerto")

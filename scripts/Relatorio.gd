@@ -1,6 +1,8 @@
 extends Node2D
 ## Relatório do caso: nota, desempenho por etapa, caderno para revisão e fonte.
 
+var _envio: Label
+
 
 func _ready() -> void:
 	Jogo.ambiente(-10.0)
@@ -20,7 +22,10 @@ func _ready() -> void:
 	painel.add_child(v)
 
 	var titulo := Label.new()
-	titulo.text = "RELATÓRIO DO CASO 2 · O COMUNICADO SUSPEITO"
+	var dc := Jogo.dados_caso()
+	titulo.text = "RELATÓRIO DO " + str(dc["titulo"]).to_upper()
+	if Jogo.participante.has("nome"):
+		titulo.text += "  ·  " + str(Jogo.participante["nome"])
 	titulo.add_theme_color_override("font_color", Color(0.95, 0.45, 0.5))
 	titulo.add_theme_font_size_override("font_size", 13)
 	v.add_child(titulo)
@@ -37,9 +42,18 @@ func _ready() -> void:
 	nl.add_theme_font_size_override("font_size", 14)
 	nl.add_theme_color_override("font_color", Color(1, 0.85, 0.35))
 	v.add_child(nl)
+	var pl := Label.new()
+	var ok := 0
+	for r in Jogo.respostas:
+		if r["ok"]:
+			ok += 1
+	pl.text = "Acertos de primeira: %d%%  (%d de %d decisões)" % [Jogo.percentual(), ok, Jogo.respostas.size()]
+	pl.add_theme_font_size_override("font_size", 11)
+	pl.add_theme_color_override("font_color", Color(0.6, 0.95, 0.75))
+	v.add_child(pl)
 
 	var rolagem := ScrollContainer.new()
-	rolagem.custom_minimum_size = Vector2(564, 236)
+	rolagem.custom_minimum_size = Vector2(564, 204)
 	rolagem.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	v.add_child(rolagem)
 	var conteudo := VBoxContainer.new()
@@ -47,11 +61,18 @@ func _ready() -> void:
 	rolagem.add_child(conteudo)
 
 	_secao(conteudo, "Desempenho")
-	for k in Jogo.MAXIMOS:
+	var maximos := Jogo.maximos()
+	for k in maximos:
 		var feito := int(Jogo.pontos.get(k, 0))
-		_texto(conteudo, "%s %s: %d/%d" % ["+" if feito > 0 else "-", Jogo.NOMES[k], feito, Jogo.MAXIMOS[k]], Color(0.75, 0.9, 0.9) if feito > 0 else Color(0.55, 0.6, 0.62))
+		_texto(conteudo, "%s %s: %d/%d" % ["+" if feito > 0 else "-", dc["nomes"][k], feito, maximos[k]], Color(0.75, 0.9, 0.9) if feito > 0 else Color(0.55, 0.6, 0.62))
+	var por_tema := Jogo.acertos_por_tema()
+	if not por_tema.is_empty():
+		_secao(conteudo, "Acertos por tema")
+		for tema in por_tema:
+			var a: Array = por_tema[tema]
+			_texto(conteudo, "%s: %d de %d (%d%%)" % [Jogo.TEMAS.get(tema, tema), a[0], a[1], int(round(100.0 * a[0] / a[1]))], Color(0.75, 0.9, 0.9) if a[0] == a[1] else Color(1, 0.8, 0.6))
 	if not Jogo.perdidas.is_empty():
-		_secao(conteudo, "Ações que faltaram no plano da Bia")
+		_secao(conteudo, dc["perdidas"])
 		for p in Jogo.perdidas:
 			_texto(conteudo, "• " + str(p), Color(1, 0.7, 0.6))
 	_secao(conteudo, "Caderno do detetive (para revisar)")
@@ -59,9 +80,9 @@ func _ready() -> void:
 		_texto(conteudo, "• " + str(e["titulo"]), Color(0.55, 0.95, 0.85))
 		_texto(conteudo, str(e["texto"]), Color(0.85, 0.9, 0.92))
 	_secao(conteudo, "Epílogo")
-	_texto(conteudo, "A Horizonte Saúde publicou um alerta no aplicativo e no site oficial. Bia trocou as senhas, bloqueou o cartão e avisou os contatos a tempo. Próximo caso: A Chave Mestra (senhas vazadas).", Color(0.85, 0.9, 0.92))
+	_texto(conteudo, dc["epilogo"], Color(0.85, 0.9, 0.92))
 	_secao(conteudo, "Fonte e avisos")
-	_texto(conteudo, Jogo.FONTE + " Empresas, lugares e pessoas deste jogo são fictícios.", Color(0.65, 0.7, 0.72))
+	_texto(conteudo, str(dc["fonte"]) + " Empresas, lugares e pessoas deste jogo são fictícios.", Color(0.65, 0.7, 0.72))
 
 	var botoes := HBoxContainer.new()
 	botoes.add_theme_constant_override("separation", 8)
@@ -75,15 +96,23 @@ func _ready() -> void:
 	saiba.pressed.connect(func(): OS.shell_open("https://cartilha.cert.br/"))
 	botoes.add_child(saiba)
 	var menu := Button.new()
-	menu.text = "Menu"
-	menu.pressed.connect(func(): Jogo.ir("res://cenas/Titulo.tscn"))
+	menu.text = "Outros casos"
+	menu.pressed.connect(func(): Jogo.ir("res://cenas/Casos.tscn"))
 	botoes.add_child(menu)
 	de_novo.call_deferred("grab_focus")
+	_envio = Label.new()
+	_envio.add_theme_font_size_override("font_size", 9)
+	_envio.add_theme_color_override("font_color", Color(0.6, 0.65, 0.7))
+	_envio.text = "Enviando o resultado..."
+	v.add_child(_envio)
+	var enviado: bool = await Jogo.enviar_resultado()
+	if is_instance_valid(_envio):
+		_envio.text = "Resultado registrado." if enviado else "Não foi possível enviar o resultado agora (sem conexão com o servidor)."
 
 
 func _de_novo() -> void:
 	Jogo.reiniciar()
-	Jogo.ir("res://cenas/Rua.tscn")
+	Jogo.ir(Jogo.dados_caso()["inicio"])
 
 
 func _secao(pai: Control, t: String) -> void:

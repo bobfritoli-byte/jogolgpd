@@ -5,6 +5,9 @@ var _janela: PanelContainer
 
 
 func _ready() -> void:
+	if not Jogo.participante.has("id"):
+		Jogo.ir.call_deferred("res://cenas/Cadastro.tscn")
+		return
 	add_child(Desenho.new(func(ci): Cenarios.ceu(ci, 640.0)))
 	add_child(Desenho.new(func(ci): Cenarios.silhuetas(ci, 11, -20, 660, 250, 70, 190, Color(0.07, 0.07, 0.14), Color(0.95, 0.7, 0.45, 0.45), 0.18)))
 	add_child(Desenho.new(func(ci): Cenarios.silhuetas(ci, 23, -20, 660, 296, 60, 170, Color(0.1, 0.1, 0.18), Color(0.95, 0.75, 0.5, 0.6), 0.22)))
@@ -30,26 +33,40 @@ func _ready() -> void:
 	titulo.add_theme_constant_override("shadow_outline_size", 10)
 	ui.add_child(titulo)
 	var sub := Label.new()
-	sub.text = "Caso 2 · O Comunicado Suspeito"
+	sub.text = "Investigações sobre dados, golpes e LGPD"
+	if Jogo.participante.has("nome"):
+		sub.text = "Olá, %s · %s" % [Jogo.participante["nome"], Jogo.participante.get("origem", "")]
 	sub.position = Vector2(256, 92)
+	sub.size = Vector2(380, 20)
+	sub.clip_text = true
 	sub.add_theme_font_size_override("font_size", 15)
 	sub.add_theme_color_override("font_color", Color(1, 0.5, 0.55))
 	ui.add_child(sub)
 
 	var menu := VBoxContainer.new()
-	menu.position = Vector2(300, 140)
-	menu.custom_minimum_size = Vector2(240, 0)
-	menu.add_theme_constant_override("separation", 8)
+	menu.position = Vector2(290, 124)
+	menu.custom_minimum_size = Vector2(300, 0)
+	menu.add_theme_constant_override("separation", 6)
 	ui.add_child(menu)
+	var jogar := Button.new()
+	var feitos := 0
+	for c in Jogo.casos:
+		if Jogo.melhores.has(c):
+			feitos += 1
+	jogar.text = "Jogar  (%d de %d casos resolvidos)" % [feitos, Jogo.casos.size()]
+	jogar.add_theme_font_size_override("font_size", 14)
+	jogar.pressed.connect(_ir_casos)
+	menu.add_child(jogar)
 	var opcoes := [
-		["Começar investigação", _comecar],
+		["Ranking dos detetives", _ir_ranking],
 		["Como jogar", _como_jogar],
 		["Sobre o jogo", _sobre],
+		["Trocar participante", _trocar],
 	]
 	for o in opcoes:
 		var b := Button.new()
 		b.text = o[0]
-		b.add_theme_font_size_override("font_size", 14)
+		b.add_theme_font_size_override("font_size", 11)
 		b.pressed.connect(o[1])
 		menu.add_child(b)
 	(menu.get_child(0) as Button).call_deferred("grab_focus")
@@ -81,11 +98,28 @@ func _fechar() -> void:
 	Jogo.som("blip")
 
 
-func _comecar() -> void:
+func _comecar(caso := 2) -> void:
 	Jogo.som("blip")
 	Jogo.ambiente(-4.0)
+	Jogo.caso = caso
 	Jogo.reiniciar()
-	Jogo.ir("res://cenas/Rua.tscn")
+	Jogo.ir(Jogo.dados_caso()["inicio"])
+
+
+func _ir_casos() -> void:
+	Jogo.som("blip")
+	Jogo.ir("res://cenas/Casos.tscn")
+
+
+func _ir_ranking() -> void:
+	Jogo.som("blip")
+	Jogo.ir("res://cenas/Ranking.tscn")
+
+
+func _trocar() -> void:
+	Jogo.som("blip")
+	Jogo.sair_participante()
+	Jogo.ir("res://cenas/Cadastro.tscn")
 
 
 func _mostrar(titulo: String, texto: String) -> void:
@@ -116,9 +150,10 @@ func _mostrar(titulo: String, texto: String) -> void:
 
 func _como_jogar() -> void:
 	_mostrar("Como jogar",
-		"• Andar: A/D ou setas (no celular, botões < e >).\n• Investigar e conversar: E, Espaço ou clique no balão que aparece.\n• Escolhas: clique ou use as teclas 1, 2, 3.\n• Caderno de pistas: Tab. Tudo o que você aprende fica anotado lá.\n• Na lupa e no \"Atue rapidamente\", use o mouse ou o toque.\n\nSua missão: descobrir se o comunicado sobre o vazamento é golpe e ajudar a vítima a agir rápido. No fim, você recebe um relatório com nota e um resumo para revisar.")
+		"• Escolha um caso em Jogar. São %d casos, incluindo golpes com inteligência artificial.
+• Andar: A/D ou setas (no celular, botões < e >).\n• Investigar e conversar: E, Espaço ou clique no balão que aparece.\n• Escolhas: clique ou use as teclas 1, 2, 3.\n• Caderno de pistas: Tab. Tudo o que você aprende fica anotado lá.\n• Na lupa e no \"Atue rapidamente\", use o mouse ou o toque.\n\nEm cada caso você investiga um golpe ou incidente com dados pessoais e ajuda as pessoas a agir certo. No fim, você recebe um relatório com nota, percentual de acertos e um resumo para revisar. Cada pergunta conta: o percentual considera só o acerto de primeira." % Jogo.casos.size())
 
 
 func _sobre() -> void:
 	_mostrar("Sobre o jogo",
-		"Detetive LGPD é um jogo educativo sobre vazamento de dados, golpes digitais e a Lei Geral de Proteção de Dados (LGPD).\n\n" + Jogo.FONTE + "\n\nA Horizonte Saúde, a Clínica Horizonte, Nova Aurora e todas as pessoas do jogo são fictícias.\n\nPersonagens em pixel art gerados com PixelLab. Feito com Godot Engine 4.3.")
+		"Detetive LGPD é um jogo educativo sobre vazamento de dados, golpes digitais e a Lei Geral de Proteção de Dados (LGPD).\n\n" + str(Jogo.CASOS_BASE[2]["fonte"]) + "\n\n" + str(Jogo.CASOS_BASE[3]["fonte"]) + "\n\nA Horizonte Saúde, a Clínica Horizonte, Nova Aurora e todas as pessoas do jogo são fictícias.\n\nPersonagens em pixel art gerados com PixelLab. Feito com Godot Engine 4.3.")

@@ -11,6 +11,8 @@ const PERSONAGENS := {
 	"Bia": {"cor": Color(0.55, 0.8, 1.0), "pasta": "recepcionista"},
 	"Íris": {"cor": Color(0.55, 0.95, 0.62), "pasta": "informante"},
 	"Sujeito de capuz": {"cor": Color(1.0, 0.38, 0.85), "pasta": "golpista"},
+	"Juliana": {"cor": Color(1.0, 0.78, 0.45), "pasta": "juliana"},
+	"Voz no telefone": {"cor": Color(1.0, 0.38, 0.85), "pasta": ""},
 }
 const VELOCIDADE := 55.0
 
