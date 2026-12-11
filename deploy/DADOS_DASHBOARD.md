@@ -9,6 +9,7 @@ e no Power BI com acentos certos).
 | `/admin/respostas.csv` | questão respondida | **base do dashboard de maturidade** |
 | `/admin/resultados.csv` | tentativa de caso | notas, evolução, tentativas |
 | `/admin/participantes.csv` | pessoa | lista de quem jogou, com totais |
+| `/admin/zairo.csv` | jogador do Detetive Zairo | adesão e acertos no jogo do entrevistador |
 | `/admin/dados.json` | tudo acima + agregados | integrações (Power BI, scripts) |
 
 Para automatizar (ex.: atualizar o Power BI todo dia):
@@ -56,9 +57,33 @@ colunas por caso: `casoN_melhor_nota`, `casoN_tentativas`.
   "gerado_em": "...", "casos": {"4": "Caso 4 · ..."}, "temas": {"phishing": "..."},
   "participantes": [...], "resultados": [...], "respostas": [...],
   "por_tema": [{"chave": "ia_deepfake", "respostas": 120, "acertos": 90, "pessoas": 40}],
-  "por_caso": [...], "por_origem": [...]
+  "por_caso": [...], "por_origem": [...],
+  "zairo": {"entraram": 10, "concluiram": 5, "por_cena": [...], "pericias": [...], "ideias": [...], "jogadores": [...]},
+  "por_eixo": [{"chave": "IA", "lgpd": [14, 24], "zairo": [5, 5], "acertos": 19, "respostas": 29}]
 }
 ```
+
+`zairo` é `null` quando o painel não tem o banco do Zairo. Em `por_eixo`, os pares são
+`[acertos, respostas]` de cada jogo.
+
+## Visão geral com o Detetive Zairo
+
+O `/admin` abre com a visão geral dos dois jogos: Detetive LGPD, Detetive Zairo (o
+entrevistador) e o total, mais a **maturidade por eixo** (LGPD, IA e Segurança da
+Informação). A API lê o banco do Zairo só para leitura, com:
+
+```
+--zairo-banco /opt/zairo_web/dados/zairo.db --zairo-roteiro /opt/zairo_web/roteiro.json
+```
+
+Sem esses parâmetros (ou se o arquivo não existir), o painel mostra só o Detetive LGPD e
+avisa que o Zairo não está configurado. A divisão dos temas por eixo fica em
+`EIXO_TEMA_LGPD` e `EIXO_CENA_ZAIRO`, no `api.py`.
+
+O Zairo pede só um apelido (sem e-mail), então não dá para ligar o jogador do Zairo a uma
+pessoa do Detetive LGPD: "participações" soma os dois jogos e pode contar a mesma pessoa
+duas vezes. `zairo.csv` traz `apelido, entrou, concluiu, cenas_respondidas,
+acertos_1a_tentativa, pct_acertos, pericia_achados, pericia_itens`.
 
 ## Ideias de painéis
 

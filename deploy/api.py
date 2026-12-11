@@ -11,7 +11,8 @@ Rotas:
   GET  /admin/participantes.csv   uma linha por pessoa
   GET  /admin/resultados.csv      uma linha por tentativa de caso
   GET  /admin/respostas.csv       uma linha por questão respondida (base do dashboard)
-  GET  /admin/dados.json          tudo acima em JSON
+  GET  /admin/zairo.csv          uma linha por jogador do Detetive Zairo (se --zairo-banco)
+  GET  /admin/dados.json          tudo acima em JSON (inclui o Zairo e a leitura por eixo)
   POST /admin/apagar          id=<id>  (atende pedidos de exclusão do titular)
 
 Uso:
@@ -208,6 +209,99 @@ class Banco:
         )
 
 
+# Eixo de maturidade de cada tema, nos dois jogos. Ajuste aqui se quiser outra leitura.
+EIXOS = ("LGPD", "IA", "Segurança da Informação")
+EIXO_TEMA_LGPD = {
+    "dados_pessoais": "LGPD", "dados_vazados": "LGPD",
+    "ia_deepfake": "IA",
+    "phishing": "Segurança da Informação", "engenharia_social": "Segurança da Informação",
+    "canais_oficiais": "Segurança da Informação", "pagamentos": "Segurança da Informação",
+    "seguranca_no_trabalho": "Segurança da Informação", "incidentes": "Segurança da Informação",
+    "resposta_incidente": "Segurança da Informação",
+}
+EIXO_CENA_ZAIRO = {  # pelo tema da cena no roteiro.json do Zairo
+    "Autoridade e urgência": "Segurança da Informação", "IA pública": "IA", "Phishing": "Segurança da Informação",
+    "Tela destravada": "Segurança da Informação", "Avisar o incidente": "LGPD",
+}
+
+
+class Zairo:
+    """Leitura (somente leitura) do banco do Detetive Zairo, o jogo do entrevistador."""
+
+    def __init__(self, banco, roteiro):
+        self.banco = banco
+        self.cenas, self.provas = {}, {}
+        if roteiro and pathlib.Path(roteiro).exists():
+            r = json.loads(pathlib.Path(roteiro).read_text(encoding="utf-8"))
+            self.cenas = {c["id"]: c["tema"] for c in r.get("cenas", [])}
+            self.provas = {p["id"]: p.get("titulo") or p["id"] for p in r.get("provas", [])}
+
+    def _tabela(self, c, sql):
+        return [dict(r) for r in c.execute(sql)]
+
+    def dados(self):
+        """Tudo do Zairo para o painel, ou None se o banco não estiver disponível."""
+        if not self.banco or not pathlib.Path(self.banco).exists():
+            return None
+        try:
+            c = sqlite3.connect("file:%s?mode=ro" % pathlib.Path(self.banco).as_posix(), uri=True, timeout=5)
+            c.row_factory = sqlite3.Row
+            try:
+                jogadores = self._tabela(c, "SELECT id, apelido, criado_em, concluiu_em FROM jogadores ORDER BY criado_em DESC")
+                resp = self._tabela(c, "SELECT jogador_id, cena, certa FROM respostas")
+                peri = self._tabela(c, "SELECT jogador_id, prova, achados, total FROM pericias")
+                ideias = [r["texto"] for r in c.execute("SELECT texto FROM ideias ORDER BY RANDOM()")]
+            finally:
+                c.close()
+        except sqlite3.Error as erro:
+            return {"erro": str(erro)}
+        por_id = {j["id"]: dict(j, respostas=0, acertos=0, achados=0, total=0) for j in jogadores}
+        por_cena, por_prova = {}, {}
+        for r in resp:
+            j = por_id.get(r["jogador_id"])
+            if j:
+                j["respostas"] += 1
+                j["acertos"] += r["certa"]
+            a = por_cena.setdefault(r["cena"], {"chave": self.cenas.get(r["cena"], r["cena"]), "respostas": 0,
+                                                "acertos": 0, "pessoas": set()})
+            a["respostas"] += 1
+            a["acertos"] += r["certa"]
+            a["pessoas"].add(r["jogador_id"])
+        for p in peri:
+            j = por_id.get(p["jogador_id"])
+            if j:
+                j["achados"] += p["achados"]
+                j["total"] += p["total"]
+            a = por_prova.setdefault(p["prova"], {"chave": self.provas.get(p["prova"], p["prova"]), "respostas": 0,
+                                                  "acertos": 0, "pessoas": set()})
+            a["respostas"] += p["total"]
+            a["acertos"] += p["achados"]
+            a["pessoas"].add(p["jogador_id"])
+
+        def lista(d, ordem):
+            saida = []
+            for k in sorted(d, key=ordem):
+                v = dict(d[k], cena=k)
+                v["pessoas"] = len(v["pessoas"])
+                saida.append(v)
+            return saida
+
+        ordem_cenas = list(self.cenas)
+        ordem_provas = list(self.provas)
+        return {
+            "jogadores": list(por_id.values()),
+            "entraram": len(jogadores),
+            "concluiram": sum(1 for j in jogadores if j["concluiu_em"]),
+            "respostas": len(resp),
+            "acertos": sum(r["certa"] for r in resp),
+            "achados": sum(p["achados"] for p in peri),
+            "itens": sum(p["total"] for p in peri),
+            "por_cena": lista(por_cena, lambda k: ordem_cenas.index(k) if k in ordem_cenas else 99),
+            "pericias": lista(por_prova, lambda k: ordem_provas.index(k) if k in ordem_provas else 99),
+            "ideias": ideias,
+        }
+
+
 class Limite:
     """Limite simples por IP: no máximo N pedidos por minuto."""
 
@@ -243,6 +337,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         ".pck": "application/octet-stream",
     }
     banco: Banco = None
+    zairo: Zairo = None
     senha_admin = ""
     estatico = None
     limite = Limite()
@@ -307,6 +402,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         "/admin/participantes.csv": "_csv_participantes",
         "/admin/resultados.csv": "_csv_resultados",
         "/admin/respostas.csv": "_csv_respostas",
+        "/admin/zairo.csv": "_csv_zairo",
     }
 
     def do_GET(self):
@@ -503,7 +599,40 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             "por_tema": self.banco.agregado("tema"),
             "por_caso": self.banco.agregado("caso"),
             "por_origem": self.banco.agregado("origem"),
+            "zairo": self._zairo(),
+            "por_eixo": self._eixos(self.banco.agregado("tema"), self._zairo()),
         }
+
+    def _zairo(self):
+        return self.zairo.dados() if self.zairo else None
+
+    def _csv_zairo(self):
+        z = self._zairo() or {}
+        cab = ["apelido", "entrou", "concluiu", "cenas_respondidas", "acertos_1a_tentativa", "pct_acertos",
+               "pericia_achados", "pericia_itens"]
+        linhas = [[j["apelido"], j["criado_em"], j["concluiu_em"] or "", j["respostas"], j["acertos"],
+                   round(100 * j["acertos"] / j["respostas"]) if j["respostas"] else "", j["achados"], j["total"]]
+                  for j in z.get("jogadores", [])]
+        return self._planilha(cab, linhas)
+
+    @staticmethod
+    def _eixos(por_tema_lgpd, z):
+        """Acertos de primeira por eixo (LGPD, IA, Segurança da Informação), somando os dois jogos."""
+        eixos = {e: {"chave": e, "lgpd": [0, 0], "zairo": [0, 0]} for e in EIXOS}
+        for r in por_tema_lgpd:
+            e = EIXO_TEMA_LGPD.get(r["chave"])
+            if e:
+                eixos[e]["lgpd"][0] += r["acertos"] or 0
+                eixos[e]["lgpd"][1] += r["respostas"]
+        for r in (z or {}).get("por_cena", []):
+            e = EIXO_CENA_ZAIRO.get(r["chave"])
+            if e:
+                eixos[e]["zairo"][0] += r["acertos"]
+                eixos[e]["zairo"][1] += r["respostas"]
+        for v in eixos.values():
+            v["acertos"] = v["lgpd"][0] + v["zairo"][0]
+            v["respostas"] = v["lgpd"][1] + v["zairo"][1]
+        return list(eixos.values())
 
     # ------------------------------------------------------------ admin
     @staticmethod
@@ -512,6 +641,40 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         cor = "#3fb950" if pct >= 80 else "#d29922" if pct >= 60 else "#f85149"
         return ("<div class=barra><span style=\"width:%d%%;background:%s\"></span></div> <b>%d%%</b>"
                 " <small>(%d de %d)</small>" % (pct, cor, pct, acertos or 0, total))
+
+    def _barra_ou(self, acertos, total):
+        return self._barra(acertos, total) if total else "<small>sem dados</small>"
+
+    def _tabela_simples(self, titulo, linhas, rotulo="Acertos de primeira", nota=""):
+        e = html.escape
+        corpo = "".join("<tr><td>%s</td><td>%d</td><td>%s</td></tr>"
+                        % (e(str(r["chave"])), r["pessoas"], self._barra(r["acertos"], r["respostas"])) for r in linhas)
+        return ("<div class=bloco><h2>%s</h2><table><tr><th></th><th>Pessoas</th><th>%s</th></tr>%s</table>%s</div>"
+                % (titulo, rotulo, corpo or "<tr><td colspan=3><small>Sem respostas ainda.</small></td></tr>",
+                   "<small>%s</small>" % nota if nota else ""))
+
+    def _html_zairo(self, z):
+        e = html.escape
+        if not z:
+            return "<div class=caixa><small>Banco do Detetive Zairo não configurado (--zairo-banco).</small></div>"
+        if "erro" in z:
+            return "<div class=caixa><small>Não consegui ler o banco do Zairo: %s</small></div>" % e(z["erro"])
+        ideias = "".join("<li>%s</li>" % e(t) for t in z["ideias"]) or "<li><small>Nenhuma ainda.</small></li>"
+        jog = "".join(
+            "<tr><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td></tr>"
+            % (e(j["apelido"]), e(j["criado_em"]), e(j["concluiu_em"] or "—"),
+               self._barra_ou(j["acertos"], j["respostas"]), self._barra_ou(j["achados"], j["total"]))
+            for j in z["jogadores"]
+        )
+        return """<div class=grade>%s%s
+<div class=bloco><h2>Ideias enviadas (%d)</h2><ul>%s</ul><small>O jogo já mascara CPF, e-mail, telefone e cartão no texto.</small></div>
+</div>
+<div class=bloco><h2>Jogadores do Zairo</h2>
+<table><tr><th>Apelido</th><th>Entrou</th><th>Concluiu</th><th>Cenas (1ª resposta)</th><th>Perícias (itens achados)</th></tr>%s</table>
+<p><small>O Zairo pede só um apelido (sem e-mail), então não dá para ligar o jogador do Zairo a uma pessoa do Detetive LGPD.</small></p></div>""" % (
+            self._tabela_simples("Por cena (o que a pessoa faria)", z["por_cena"]),
+            self._tabela_simples("Perícias (erros encontrados nas provas)", z["pericias"], "Itens achados"),
+            len(z["ideias"]), ideias, jog or "<tr><td colspan=5>Ninguém entrou ainda.</td></tr>")
 
     def _tabela_agregada(self, titulo, chave, nomes):
         e = html.escape
@@ -541,6 +704,29 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         total_q = sum(p["questoes"] for p in pessoas)
         total_a = sum(p["acertos"] for p in pessoas)
         jogaram = sum(1 for p in pessoas if p["casos"])
+        z = self._zairo()
+        zok = z if z and "erro" not in z else {}
+        eixos = self._eixos(self.banco.agregado("tema"), zok)
+        eixos_html = "".join(
+            "<tr><td><b>%s</b></td><td>%s</td><td>%s</td><td>%s</td></tr>"
+            % (e(v["chave"]), self._barra_ou(*v["lgpd"]), self._barra_ou(*v["zairo"]),
+               self._barra_ou(v["acertos"], v["respostas"]))
+            for v in eixos
+        )
+        z_resp, z_ac = zok.get("respostas", 0), zok.get("acertos", 0)
+        visao = """<div class=grade3>
+<div class=bloco><h2>Detetive LGPD <small>· casos investigativos</small></h2><span class=num>%d</span> <small>cadastrados · %d jogaram</small><br>%s</div>
+<div class=bloco><h2>Detetive Zairo <small>· o entrevistador</small></h2><span class=num>%d</span> <small>entraram · %d concluíram</small><br>%s<br><small>Perícias:</small> %s</div>
+<div class=bloco><h2>Geral <small>· os dois jogos</small></h2><span class=num>%d</span> <small>participações</small><br>%s</div>
+</div>
+<div class=bloco><h2>Maturidade por eixo</h2>
+<table><tr><th>Eixo</th><th>Detetive LGPD</th><th>Detetive Zairo</th><th>Geral</th></tr>%s</table>
+<small>Acertos de primeira (1ª tentativa), somando os temas de cada eixo. A divisão de temas por eixo está em EIXO_TEMA_LGPD e EIXO_CENA_ZAIRO, no api.py. Participações somam os dois jogos: a mesma pessoa pode ter jogado os dois.</small></div>""" % (
+            len(pessoas), jogaram, self._barra_ou(total_a, total_q),
+            zok.get("entraram", 0), zok.get("concluiram", 0), self._barra_ou(z_ac, z_resp),
+            self._barra_ou(zok.get("achados", 0), zok.get("itens", 0)),
+            len(pessoas) + zok.get("entraram", 0), self._barra_ou(total_a + z_ac, total_q + z_resp),
+            eixos_html)
         piores = self.banco.agregado("questao")[:10]
         piores_html = "".join(
             "<tr><td><code>%s</code></td><td>%d</td><td>%s</td></tr>" % (e(r["chave"]), r["pessoas"], self._barra(r["acertos"], r["respostas"]))
@@ -548,7 +734,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         )
         return """<!doctype html><html lang=pt-BR><meta charset=utf-8>
 <meta name=viewport content="width=device-width,initial-scale=1">
-<title>Detetive LGPD · Painel</title>
+<title>Operação Dados Seguros · Painel</title>
 <style>
 body{font-family:system-ui,sans-serif;background:#0d1117;color:#e6edf3;margin:24px}
 h1{color:#ff7b8a;font-size:22px}h2{color:#56d4c8;font-size:16px;margin:0 0 6px}a{color:#56d4c8}
@@ -556,6 +742,8 @@ table{border-collapse:collapse;width:100%%;font-size:14px}
 th,td{border-bottom:1px solid #30363d;padding:6px 8px;text-align:left;vertical-align:middle}
 th{color:#8b949e;font-weight:600}small{color:#8b949e}
 .caixa,.bloco{background:#161b22;border:1px solid #30363d;border-radius:8px;padding:12px;margin:12px 0}
+h3{color:#ffd866;font-size:18px;margin:28px 0 4px;border-top:1px solid #30363d;padding-top:16px}
+.grade3{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:12px}
 .grade{display:grid;grid-template-columns:repeat(auto-fit,minmax(420px,1fr));gap:12px}
 .num{font-size:28px;color:#ffd866;font-weight:700}
 .barra{display:inline-block;width:110px;height:9px;background:#30363d;border-radius:5px;overflow:hidden;vertical-align:middle}
@@ -563,18 +751,18 @@ th{color:#8b949e;font-weight:600}small{color:#8b949e}
 code{background:#0d1117;padding:2px 6px;border-radius:4px}
 button{background:#3d1d22;color:#ffb3bb;border:1px solid #7a2d38;border-radius:4px;cursor:pointer}
 </style>
-<h1>Detetive LGPD · Painel de maturidade</h1>
+<h1>Operação Dados Seguros · Painel de maturidade</h1>
 <div class=caixa>Link de convite (autocadastro): <code id=c>%s</code>
 <button onclick="navigator.clipboard.writeText(document.getElementById('c').textContent)" style="background:#1d3d3a;color:#b3fff6;border-color:#2d7a70">Copiar</button>
 <br><small>Quem abrir o link faz o próprio cadastro (nome, de onde é e e-mail) e já começa a jogar.</small></div>
-<div class=grade>
-<div class=bloco><h2>Participantes</h2><span class=num>%d</span> <small>cadastrados · %d jogaram pelo menos um caso</small></div>
-<div class=bloco><h2>Acertos de primeira (geral)</h2>%s<br><small>Considera só a 1ª tentativa de cada caso: mede o que a pessoa já sabia.</small></div>
-</div>
+<h3>Visão geral</h3>
+%s
+<h3>Detetive LGPD</h3>
 <div class=caixa>Exportar para o dashboard:
 <a href=/admin/participantes.csv>participantes.csv</a> ·
 <a href=/admin/resultados.csv>resultados.csv</a> ·
 <a href=/admin/respostas.csv>respostas.csv</a> ·
+<a href=/admin/zairo.csv>zairo.csv</a> ·
 <a href=/admin/dados.json>dados.json</a>
 <br><small>CSV separado por ponto e vírgula (abre direto no Excel). Veja deploy/DADOS_DASHBOARD.md.</small></div>
 <div class=grade>%s%s%s
@@ -583,13 +771,16 @@ button{background:#3d1d22;color:#ffb3bb;border:1px solid #7a2d38;border-radius:4
 <div class=bloco><h2>Pessoas</h2>
 <table><tr><th>Nome</th><th>De onde</th><th>E-mail</th><th>Cadastro</th><th>Casos</th><th>Acertos de primeira</th><th>Pontos</th><th>Ranking</th><th></th></tr>%s</table>
 <p><small>Pontos = soma da melhor nota de cada caso. "Ranking" indica se a pessoa aceitou aparecer com o nome. "Apagar" remove a pessoa e todos os resultados e respostas dela, para atender pedidos de exclusão (LGPD, art. 18).</small></p></div>
+<h3>Detetive Zairo · o entrevistador</h3>
+%s
 </html>""" % (
-            e(convite), len(pessoas), jogaram, self._barra(total_a, total_q),
+            e(convite), visao,
             self._tabela_agregada("Por tema", "tema", TEMAS),
             self._tabela_agregada("Por caso", "caso", casos),
             self._tabela_agregada("Por origem (unidade)", "origem", {}),
             piores_html or "<tr><td colspan=3><small>Sem respostas ainda.</small></td></tr>",
             "".join(linhas) or "<tr><td colspan=9>Ninguém se cadastrou ainda.</td></tr>",
+            self._html_zairo(z),
         )
 
 
@@ -600,8 +791,11 @@ def main():
     ap.add_argument("--banco", default=str(AQUI.parent / "dados_local.db"))
     ap.add_argument("--senha-arquivo", default="", help="arquivo com a senha do /admin")
     ap.add_argument("--estatico", default="", help="pasta do jogo (build/web) para servir junto")
+    ap.add_argument("--zairo-banco", default="", help="banco do Detetive Zairo (só leitura) para a visão geral")
+    ap.add_argument("--zairo-roteiro", default="", help="roteiro.json do Zairo (nomes das cenas e provas)")
     a = ap.parse_args()
     Handler.banco = Banco(a.banco)
+    Handler.zairo = Zairo(a.zairo_banco, a.zairo_roteiro)
     if a.senha_arquivo:
         Handler.senha_admin = pathlib.Path(a.senha_arquivo).read_text(encoding="utf-8").strip()
     else:

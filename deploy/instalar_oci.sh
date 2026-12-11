@@ -48,7 +48,7 @@ After=network.target
 
 [Service]
 User=detetive
-ExecStart=/usr/bin/python3 /opt/detetive-lgpd/api.py --host 127.0.0.1 --porta 8070 --banco /var/lib/detetive-lgpd/dados.db --senha-arquivo /etc/detetive-lgpd/admin_senha
+ExecStart=/usr/bin/python3 /opt/detetive-lgpd/api.py --host 127.0.0.1 --porta 8070 --banco /var/lib/detetive-lgpd/dados.db --senha-arquivo /etc/detetive-lgpd/admin_senha --zairo-banco /opt/zairo_web/dados/zairo.db --zairo-roteiro /opt/zairo_web/roteiro.json
 Restart=on-failure
 NoNewPrivileges=true
 ProtectSystem=strict
