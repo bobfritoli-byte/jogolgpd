@@ -1,0 +1,589 @@
+extends Node
+## Autoload: estado do caso, pontuação, caderno de pistas, sons gerados
+## por código, tema visual, transição entre cenas e avisos rápidos.
+
+signal caderno_mudou
+
+## Dados de cada caso: cena inicial, pontuação máxima por etapa, fonte e epílogo.
+## Casos 2 e 3 têm cenas próprias; os demais vêm dos roteiros em res://casos/.
+const CASOS_BASE := {
+	2: {
+		"titulo": "Caso 2 · O Comunicado Suspeito",
+		"inicio": "res://cenas/Rua.tscn",
+		"maximos": {"telao": 5, "golpista": 10, "cartaz": 5, "lupa": 60, "quiz": 40, "acao": 75},
+		"nomes": {
+			"telao": "Leu a notícia do vazamento",
+			"golpista": "Recusou a \"consulta\" de dados vazados",
+			"cartaz": "Entendeu por que dado de saúde é sensível",
+			"lupa": "Lupa: sinais de golpe no SMS",
+			"quiz": "Perguntas da analista de segurança",
+			"acao": "Atue rapidamente",
+		},
+		"perdidas": "Ações que faltaram no plano da Bia",
+		"epilogo": "A Horizonte Saúde publicou um alerta no aplicativo e no site oficial. Bia trocou as senhas, bloqueou o cartão e avisou os contatos a tempo. Próximo caso: A Ligação do Suporte.",
+		"fonte": "Conteúdo baseado no fascículo \"Vazamento de Dados\" da Cartilha de Segurança para Internet (CERT.br/NIC.br, 2024), cartilha.cert.br, licença Creative Commons. Não é material oficial do CERT.br nem da ANPD.",
+	},
+	3: {
+		"titulo": "Caso 3 · A Ligação do Suporte",
+		"inicio": "res://cenas/Agencia.tscn",
+		"maximos": {"recado": 5, "mural": 5, "ligacao": 50, "escuta": 60, "quiz3": 30, "plano": 60},
+		"nomes": {
+			"recado": "Ouviu o recado da encarregada de dados",
+			"mural": "Achou os ramais oficiais no mural",
+			"ligacao": "Ligação ao vivo: orientou a Bia",
+			"escuta": "Escuta: sinais de golpe na gravação",
+			"quiz3": "Perguntas da analista de segurança",
+			"plano": "Plano de resposta ao incidente",
+		},
+		"perdidas": "Passos que saíram fora de ordem no plano",
+		"epilogo": "A Clínica Horizonte isolou o computador, trocou as senhas e comunicou o incidente à ANPD e aos pacientes afetados dentro do prazo. A equipe ganhou um novo aviso no mural: \"Suporte de verdade não pede código\".",
+		"fonte": "Conteúdo baseado na Cartilha de Segurança para Internet (CERT.br/NIC.br, cartilha.cert.br, licença Creative Commons), na LGPD (Lei 13.709/2018, arts. 46 a 48) e no Regulamento de Comunicação de Incidente de Segurança (Resolução CD/ANPD nº 15/2024). Não é material oficial do CERT.br nem da ANPD.",
+	},
+}
+const ROTEIROS := [
+	"res://casos/caso04.gd", "res://casos/caso05.gd", "res://casos/caso06.gd", "res://casos/caso07.gd",
+	"res://casos/caso08.gd", "res://casos/caso09.gd", "res://casos/caso10.gd", "res://casos/caso11.gd",
+]
+const ARQ_PARTICIPANTE := "user://participante.cfg"
+
+var caso := 2
+## Todos os casos: id -> dados (título, início, máximos, nomes, fonte, epílogo...)
+var casos := {}
+## Respostas do jogo atual: uma por questão (só a primeira tentativa conta).
+var respostas: Array = []
+## id, nome, origem, email do participante (vazio = ainda não se cadastrou)
+var participante := {}
+var melhores := {}
+var pontos := {}
+var caderno: Array = []
+var flags := {}
+var perdidas: Array = []
+var bloqueios := 0
+var toque_eixo := 0.0
+
+var tema: Theme
+var dialogo: Node
+var _livre_a_partir := 0
+var _fade: ColorRect
+var _toast: PanelContainer
+var _toast_label: Label
+var _toast_tween: Tween
+var _sons := {}
+var _players: Array = []
+var _proximo_player := 0
+var _chuva: AudioStreamPlayer
+var _musica: AudioStreamPlayer
+
+
+func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	_criar_acoes()
+	tema = _criar_tema()
+	get_tree().root.theme = tema  # o mesmo tema também está salvo em res://tema.tres (gui/theme/custom)
+
+	var camada := CanvasLayer.new()
+	camada.layer = 100
+	add_child(camada)
+	_toast = PanelContainer.new()
+	_toast.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_toast.add_theme_stylebox_override("panel", caixa(Color(0.1, 0.16, 0.12, 0.95), Color(0.5, 0.95, 0.6)))
+	_toast.position = Vector2(400, 30)
+	_toast.modulate.a = 0.0
+	camada.add_child(_toast)
+	_toast_label = Label.new()
+	_toast_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_toast_label.add_theme_font_size_override("font_size", 10)
+	_toast.add_child(_toast_label)
+
+	_fade = ColorRect.new()
+	_fade.color = Color(0, 0, 0, 0)
+	_fade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_fade.set_anchors_preset(Control.PRESET_FULL_RECT)
+	camada.add_child(_fade)
+
+	_carregar_casos()
+	_carregar_participante()
+	dialogo = preload("res://scripts/Dialogo.gd").new()
+	add_child(dialogo)
+	_criar_sons()
+
+
+# ---------------------------------------------------------------- estado
+
+func reiniciar() -> void:
+	pontos.clear()
+	caderno.clear()
+	flags.clear()
+	perdidas.clear()
+	respostas.clear()
+	bloqueios = 0
+	esconder_aviso()
+	caderno_mudou.emit()
+
+
+func maximos() -> Dictionary:
+	return casos[caso]["maximos"]
+
+
+func dados_caso() -> Dictionary:
+	return casos[caso]
+
+
+func _carregar_casos() -> void:
+	for c in CASOS_BASE:
+		casos[c] = CASOS_BASE[c]
+	for caminho in ROTEIROS:
+		if not ResourceLoader.exists(caminho):
+			continue
+		var d: Dictionary = load(caminho).dados()
+		var maximos := {}
+		var nomes := {}
+		for etapa in d["etapas"]:
+			for acao in etapa["acoes"]:
+				if acao[0] in ["lupa", "ligacao", "quiz", "ordem"]:
+					var cfg: Dictionary = acao[1]
+					maximos[cfg["cat"]] = _maximo_acao(acao[0], cfg)
+					nomes[cfg["cat"]] = cfg["nome"]
+		d["maximos"] = maximos
+		d["nomes"] = nomes
+		d["inicio"] = "res://cenas/Investigacao.tscn"
+		d["roteiro"] = true
+		casos[int(d["id"])] = d
+
+
+func _maximo_acao(tipo: String, cfg: Dictionary) -> int:
+	match tipo:
+		"lupa":
+			return 10 * cfg["pistas"].size()
+		"ligacao":
+			return 10 * cfg["rodadas"].size()
+		"quiz":
+			return 10 * cfg["perguntas"].size()
+		"ordem":
+			return 10 * cfg["passos"].size()
+	return 0
+
+
+## Registra a resposta a uma questão. Só a primeira resposta de cada questão
+## conta para o percentual de acertos (a base do laboratório de maturidade).
+func responder(questao: String, tema: String, acertou: bool) -> void:
+	var id := "c%d.%s" % [caso, questao]
+	for r in respostas:
+		if r["q"] == id:
+			return
+	respostas.append({"q": id, "tema": tema, "ok": acertou})
+
+
+## Nomes dos temas usados nas questões (para o relatório e o painel).
+const TEMAS := {
+	"phishing": "Mensagens e sites falsos (phishing)",
+	"engenharia_social": "Engenharia social e ligações",
+	"canais_oficiais": "Confirmar por canais oficiais",
+	"pagamentos": "Boletos, Pix e pagamentos",
+	"dados_pessoais": "Dados pessoais e direitos (LGPD)",
+	"resposta_incidente": "Resposta a incidentes",
+	"seguranca_no_trabalho": "Segurança no trabalho",
+	"ia_deepfake": "Golpes com IA (voz e vídeo)",
+	"incidentes": "Incidentes de segurança",
+	"dados_vazados": "Dados vazados",
+	"geral": "Geral",
+}
+
+
+## Acertos de primeira por tema neste caso: {tema: [acertos, total]}.
+func acertos_por_tema() -> Dictionary:
+	var r := {}
+	for x in respostas:
+		var t: String = x["tema"]
+		if not r.has(t):
+			r[t] = [0, 0]
+		r[t][1] += 1
+		if x["ok"]:
+			r[t][0] += 1
+	return r
+
+
+func percentual() -> int:
+	if respostas.is_empty():
+		return 0
+	var ok := 0
+	for r in respostas:
+		if r["ok"]:
+			ok += 1
+	return int(round(100.0 * ok / respostas.size()))
+
+
+## Perguntas em diálogo. Cada pergunta: p, o (opções), c (certa), e (explicação),
+## t (tema, opcional), fb (explicação de cada opção errada, opcional).
+## Repete até acertar; pontua 10 por acerto de primeira. Devolve os acertos.
+func quiz(quem: String, perguntas: Array, categoria: String, tema := "geral", prefixo := "") -> int:
+	var acertos := 0
+	var n := 0
+	for q in perguntas:
+		n += 1
+		var primeira := true
+		while true:
+			var r: int = await dialogo.escolher(quem, q["p"], q["o"])
+			var qid := "%s%s%d" % [prefixo if prefixo != "" else categoria, ".", n]
+			responder(qid, str(q.get("t", tema)), r == int(q["c"]))
+			if r == int(q["c"]):
+				som("acerto")
+				if primeira:
+					acertos += 1
+				await dialogo.falar([[quem, ("Isso! " if primeira else "Agora sim. ") + str(q["e"])]])
+				break
+			som("erro")
+			primeira = false
+			var fb: Array = q.get("fb", [])
+			var dica := str(fb[r]) if r < fb.size() and str(fb[r]) != "" else "Pense de novo: " + str(q["e"]).split(".")[0] + "."
+			await dialogo.falar([[quem, "Hmm, não. " + dica]])
+	if maximos().has(categoria):
+		registrar(categoria, acertos * 10)
+	return acertos
+
+
+func registrar(categoria: String, valor: int) -> void:
+	pontos[categoria] = clampi(valor, 0, int(maximos()[categoria]))
+
+
+func total() -> int:
+	var t := 0
+	for k in pontos:
+		t += int(pontos[k])
+	return t
+
+
+func maximo() -> int:
+	var t := 0
+	for k in maximos():
+		t += int(maximos()[k])
+	return t
+
+
+func nota() -> int:
+	return int(round(100.0 * total() / maximo()))
+
+
+func anotar(id: String, titulo: String, texto: String, silencioso := false) -> void:
+	for e in caderno:
+		if e["id"] == id:
+			return
+	caderno.append({"id": id, "titulo": titulo, "texto": texto})
+	caderno_mudou.emit()
+	if not silencioso:
+		som("anotar")
+		aviso("Anotado no caderno: " + titulo)
+
+
+func bloquear() -> void:
+	bloqueios += 1
+
+
+func liberar() -> void:
+	bloqueios = maxi(0, bloqueios - 1)
+	_livre_a_partir = Engine.get_process_frames() + 2
+
+
+func pode_agir() -> bool:
+	return bloqueios == 0 and Engine.get_process_frames() >= _livre_a_partir
+
+
+# ---------------------------------------------------------------- participante e servidor
+
+func _carregar_participante() -> void:
+	var cf := ConfigFile.new()
+	if cf.load(ARQ_PARTICIPANTE) != OK:
+		return
+	for k in ["id", "nome", "origem", "email"]:
+		var v = cf.get_value("participante", k, "")
+		if str(v) != "":
+			participante[k] = str(v)
+	if not participante.has("id"):
+		participante.clear()
+	melhores = cf.get_value("notas", "melhores", {})
+
+
+func salvar_participante() -> void:
+	var cf := ConfigFile.new()
+	for k in participante:
+		cf.set_value("participante", k, participante[k])
+	cf.set_value("notas", "melhores", melhores)
+	cf.save(ARQ_PARTICIPANTE)
+
+
+func sair_participante() -> void:
+	participante.clear()
+	melhores.clear()
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(ARQ_PARTICIPANTE))
+
+
+## Endereço do servidor: na Web, o mesmo site onde o jogo está; fora dela,
+## a configuração detetive/servidor (padrão: o servidor local de teste).
+func servidor() -> String:
+	if OS.has_feature("web"):
+		return str(JavaScriptBridge.eval("window.location.origin", true))
+	return str(ProjectSettings.get_setting("detetive/servidor", "http://127.0.0.1:8060"))
+
+
+## Faz um pedido à API. Devolve {"codigo": int, "dados": Dictionary}; codigo 0 = sem conexão.
+func api(metodo: int, rota: String, corpo = null) -> Dictionary:
+	var req := HTTPRequest.new()
+	req.timeout = 8.0
+	add_child(req)
+	var cab := PackedStringArray(["Content-Type: application/json"])
+	var err := req.request(servidor() + rota, cab, metodo, JSON.stringify(corpo) if corpo != null else "")
+	if err != OK:
+		req.queue_free()
+		return {"codigo": 0, "dados": {}}
+	var r: Array = await req.request_completed
+	req.queue_free()
+	var dados = {}
+	if int(r[0]) == HTTPRequest.RESULT_SUCCESS:
+		var j = JSON.parse_string((r[3] as PackedByteArray).get_string_from_utf8())
+		if j is Dictionary:
+			dados = j
+		return {"codigo": int(r[1]), "dados": dados}
+	return {"codigo": 0, "dados": {}}
+
+
+## Guarda a melhor nota no aparelho e envia o resultado ao servidor.
+func enviar_resultado() -> bool:
+	var n := nota()
+	melhores[caso] = maxi(int(melhores.get(caso, 0)), n)
+	salvar_participante()
+	if not participante.has("id"):
+		return false
+	var r := await api(HTTPClient.METHOD_POST, "/api/resultado", {
+		"id": participante["id"], "caso": caso, "nota": n,
+		"pontos": total(), "maximo": maximo(), "detalhes": pontos,
+		"titulo": dados_caso()["titulo"], "respostas": respostas,
+	})
+	return int(r["codigo"]) == 200
+
+
+# ---------------------------------------------------------------- cenas
+
+func ir(caminho: String) -> void:
+	bloquear()
+	var t := create_tween()
+	t.tween_property(_fade, "color:a", 1.0, 0.45)
+	await t.finished
+	esconder_aviso()
+	get_tree().change_scene_to_file(caminho)
+	bloqueios = 0
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var t2 := create_tween()
+	t2.tween_property(_fade, "color:a", 0.0, 0.5)
+
+
+func esconder_aviso() -> void:
+	if _toast_tween:
+		_toast_tween.kill()
+	_toast.modulate.a = 0.0
+
+
+func aviso(texto: String, cor := Color(0.5, 0.95, 0.6)) -> void:
+	_toast_label.text = texto
+	_toast.add_theme_stylebox_override("panel", caixa(Color(0.05, 0.08, 0.1, 0.95), cor))
+	_toast.reset_size()
+	_toast.position = Vector2(634.0 - _toast.size.x, 30.0)
+	if _toast_tween:
+		_toast_tween.kill()
+	_toast_tween = create_tween()
+	_toast_tween.tween_property(_toast, "modulate:a", 1.0, 0.2)
+	_toast_tween.tween_interval(2.6)
+	_toast_tween.tween_property(_toast, "modulate:a", 0.0, 0.5)
+
+
+# ---------------------------------------------------------------- entrada
+
+func _criar_acoes() -> void:
+	var mapa := {
+		"esquerda": [KEY_A, KEY_LEFT],
+		"direita": [KEY_D, KEY_RIGHT],
+		"interagir": [KEY_E, KEY_SPACE, KEY_ENTER],
+		"caderno": [KEY_TAB, KEY_C],
+	}
+	for acao in mapa:
+		if not InputMap.has_action(acao):
+			InputMap.add_action(acao)
+		for k in mapa[acao]:
+			var ev := InputEventKey.new()
+			ev.physical_keycode = k
+			InputMap.action_add_event(acao, ev)
+
+
+# ---------------------------------------------------------------- visual
+
+func caixa(fundo: Color, borda: Color, largura := 1) -> StyleBoxFlat:
+	var s := StyleBoxFlat.new()
+	s.bg_color = fundo
+	s.border_color = borda
+	s.set_border_width_all(largura)
+	s.set_corner_radius_all(3)
+	s.content_margin_left = 8
+	s.content_margin_right = 8
+	s.content_margin_top = 5
+	s.content_margin_bottom = 5
+	return s
+
+
+func _criar_tema() -> Theme:
+	var t := Theme.new()
+	t.default_font_size = 12
+	var borda := Color(0.27, 0.82, 0.78)
+	t.set_stylebox("panel", "Panel", caixa(Color(0.04, 0.06, 0.1, 0.95), borda))
+	t.set_stylebox("panel", "PanelContainer", caixa(Color(0.04, 0.06, 0.1, 0.95), borda))
+	t.set_stylebox("normal", "Button", caixa(Color(0.07, 0.11, 0.15), Color(0.2, 0.48, 0.5)))
+	t.set_stylebox("hover", "Button", caixa(Color(0.1, 0.2, 0.25), borda))
+	t.set_stylebox("pressed", "Button", caixa(Color(0.05, 0.3, 0.32), borda))
+	t.set_stylebox("focus", "Button", caixa(Color(0, 0, 0, 0), Color(0.95, 0.4, 0.45), 1))
+	t.set_stylebox("disabled", "Button", caixa(Color(0.05, 0.06, 0.07), Color(0.18, 0.2, 0.22)))
+	t.set_color("font_color", "Button", Color(0.86, 0.95, 0.95))
+	t.set_color("font_hover_color", "Button", Color(1, 1, 1))
+	t.set_color("font_focus_color", "Button", Color(1, 1, 1))
+	t.set_color("font_disabled_color", "Button", Color(0.42, 0.47, 0.48))
+	t.set_color("font_color", "Label", Color(0.88, 0.93, 0.95))
+	t.set_color("default_color", "RichTextLabel", Color(0.88, 0.93, 0.95))
+	return t
+
+
+# ---------------------------------------------------------------- som
+# Todos os sons são sintetizados aqui: nenhum arquivo de áudio externo.
+
+func som(nome: String, volume_db := 0.0) -> void:
+	if not _sons.has(nome):
+		return
+	var p: AudioStreamPlayer = _players[_proximo_player]
+	_proximo_player = (_proximo_player + 1) % _players.size()
+	p.stream = _sons[nome]
+	p.volume_db = volume_db
+	p.play()
+
+
+func ambiente(chuva_db: float, musica := true) -> void:
+	if not _chuva.playing:
+		_chuva.play()
+	_chuva.volume_db = chuva_db
+	if musica and not _musica.playing:
+		_musica.play()
+
+
+func _wav(a: PackedFloat32Array, taxa := 22050, loop := false) -> AudioStreamWAV:
+	var b := PackedByteArray()
+	b.resize(a.size() * 2)
+	for i in a.size():
+		b.encode_s16(i * 2, int(clampf(a[i], -1.0, 1.0) * 32767.0))
+	var w := AudioStreamWAV.new()
+	w.format = AudioStreamWAV.FORMAT_16_BITS
+	w.mix_rate = taxa
+	w.stereo = false
+	w.data = b
+	if loop:
+		w.loop_mode = AudioStreamWAV.LOOP_FORWARD
+		w.loop_begin = 0
+		w.loop_end = a.size()
+	return w
+
+
+func _tom(notas: Array, dur: float, forma := "seno", vol := 0.35) -> AudioStreamWAV:
+	var taxa := 22050
+	var n := int(dur * taxa)
+	var a := PackedFloat32Array()
+	for f in notas:
+		for i in n:
+			var t := float(i) / taxa
+			var env := minf(1.0, i / 120.0) * exp(-4.0 * t / dur)
+			var fase := fmod(t * float(f), 1.0)
+			var v := sin(TAU * fase)
+			if forma == "quadrada":
+				v = 1.0 if fase < 0.5 else -1.0
+				v *= 0.5
+			a.append(v * env * vol)
+	return _wav(a, taxa)
+
+
+func _criar_sons() -> void:
+	for i in 5:
+		var p := AudioStreamPlayer.new()
+		add_child(p)
+		_players.append(p)
+	var taxa := 22050
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 7
+
+	# Chuva: ruído filtrado com cruzamento no fim para o loop não estalar.
+	var n := taxa * 4
+	var c := PackedFloat32Array()
+	c.resize(n)
+	var lp := 0.0
+	var lp2 := 0.0
+	var pingo := 0.0
+	for i in n:
+		lp += (rng.randf_range(-1.0, 1.0) - lp) * 0.3
+		lp2 += (lp - lp2) * 0.45
+		if rng.randf() < 0.0012:
+			pingo = rng.randf_range(0.15, 0.4)
+		pingo *= 0.985
+		c[i] = lp2 * 0.75 + pingo * sin(i * 0.9)
+	var cruz := 3000
+	for i in cruz:
+		var k := float(i) / cruz
+		c[i] = c[i] * k + c[n - cruz + i] * (1.0 - k)
+	c.resize(n - cruz)
+	_chuva = AudioStreamPlayer.new()
+	_chuva.stream = _wav(c, taxa, true)
+	add_child(_chuva)
+
+	# Trilha: drone noir de 8 s com frequências que fecham ciclos inteiros.
+	var m := PackedFloat32Array()
+	var dur := 8.0
+	m.resize(int(taxa * dur))
+	for i in m.size():
+		var t := float(i) / taxa
+		var lfo1 := 0.6 + 0.4 * sin(TAU * 0.125 * t)
+		var lfo2 := 0.5 + 0.5 * sin(TAU * 0.25 * t + 1.0)
+		var v := sin(TAU * 55.0 * t) * 0.5 * lfo1
+		v += sin(TAU * 82.5 * t) * 0.3 * lfo2
+		v += sin(TAU * 131.25 * t) * 0.12 * (1.0 - lfo1 * 0.5)
+		v += sin(TAU * 196.875 * t) * 0.05 * lfo2
+		m[i] = v * 0.22
+	_musica = AudioStreamPlayer.new()
+	_musica.stream = _wav(m, taxa, true)
+	_musica.volume_db = -6.0
+	# Se existir uma trilha em arquivo (ex.: feita no Gemini), ela substitui o drone.
+	for caminho in ["res://assets/musica/fundo.ogg", "res://assets/musica/fundo.mp3"]:
+		if ResourceLoader.exists(caminho):
+			var trilha = load(caminho)
+			trilha.loop = true
+			_musica.stream = trilha
+			_musica.volume_db = -12.0
+			break
+	add_child(_musica)
+
+	_sons["blip"] = _tom([880], 0.05, "quadrada", 0.18)
+	_sons["tecla"] = _tom([1500], 0.012, "quadrada", 0.08)
+	_sons["acerto"] = _tom([660, 990], 0.08, "seno", 0.4)
+	_sons["erro"] = _tom([220, 150], 0.11, "quadrada", 0.3)
+	_sons["anotar"] = _tom([523, 659, 784], 0.07, "seno", 0.35)
+	_sons["vitoria"] = _tom([523, 659, 784, 1046], 0.13, "seno", 0.4)
+	var porta := PackedFloat32Array()
+	var f := 0.0
+	for i in int(taxa * 0.35):
+		f += (rng.randf_range(-1.0, 1.0) - f) * 0.08
+		porta.append(f * 2.0 * exp(-6.0 * i / (taxa * 0.35)))
+	_sons["porta"] = _wav(porta, taxa)
+	# Passos: batida grave do sapato; no molhado, um chiado de água por cima.
+	for nome in ["passo", "passo_molhado"]:
+		var a := PackedFloat32Array()
+		var g := 0.0
+		for i in int(taxa * 0.13):
+			var t := float(i) / taxa
+			var r := rng.randf_range(-1.0, 1.0)
+			g += (r - g) * 0.12
+			var v := (sin(TAU * 95.0 * t) * 0.5 + g * 1.6) * exp(-48.0 * t)
+			if nome == "passo_molhado":
+				v += (r - g) * 0.3 * minf(1.0, t * 60.0) * exp(-30.0 * t)
+			a.append(v)
+		_sons[nome] = _wav(a, taxa)
