@@ -1,0 +1,568 @@
+class_name Perseguicao3D
+extends Node
+## Protótipo da perseguição vista por trás da moto, só para computador. A versão
+## 2D (Perseguicao.gd) segue valendo no celular. As duas geram o mesmo resultado
+## e terminam no mesmo boletim. A cena é desenhada em 640x360, no tamanho do
+## pixel art, o que também a deixa leve.
+
+const DURACAO := 75.0
+const DIST_INICIAL := 26.0
+const DIST_MIN := 7.0
+const DIST_LER := 15.0
+const DIST_PERDEU := 80.0
+const TEMPO_LETRA := 2.0
+const SALTO := 0.75
+const ALTURA := 1.25
+const LIMITE := 4.2
+const FAIXAS := [-3.1, 0.0, 3.1]
+const ARQ := "user://perseguicao3d.cfg"
+
+## Para o boletim saber a qual versão voltar em "Perseguir de novo".
+static var veio_daqui := false
+
+signal terminou
+
+var rua: Rua3D
+var correndo := false
+var acabou := false
+var t := 0.0
+var s := 12.0
+var x := 0.0
+var vx := 0.0
+var vel := 0.0
+var salto := -1.0
+var dist := DIST_INICIAL
+var invencivel := 0.0
+var placa := ""
+var lidas := 0
+var leitura := 0.0
+var pegas := 0
+var caidas := 0
+var batidas := 0
+var v_x := 0.0
+var v_faixa := 1
+## {s, x, v, no, tipo, meia (comprimento), larg}
+var obstaculos: Array = []
+## {s, x, h, v, idade, no}
+var fichas: Array = []
+var fala := ""
+
+var _det: Dictionary
+var _vaz: Dictionary
+var _apoio: OmniLight3D
+var _camera: Camera3D
+var _mundo: SubViewport
+var _tela: CanvasLayer
+var _motor: AudioStreamPlayer
+var _musica: AudioStreamPlayer
+var _painel: PanelContainer
+var _tremor := 0.0
+var _cam_x := 0.0
+var _prox_obst := 2.0
+var _prox_ficha := 1.0
+var _prox_troca := 3.5
+var _avisos: Array = []
+var _sacos := {}
+var _fala_t := 0.0
+var _quieto := 0.0
+
+
+func _ready() -> void:
+	veio_daqui = true
+	Jogo.ambiente(-9.0)
+	Jogo.reiniciar()
+	placa = Perseguicao.sortear_placa()
+	_montar()
+	_sons()
+	_posicionar(0.016)
+	_convidar()
+
+
+func _exit_tree() -> void:
+	Jogo._musica.stream_paused = false
+
+
+# ---------------------------------------------------------------- montagem
+
+func _montar() -> void:
+	var fundo := CanvasLayer.new()
+	fundo.layer = 0
+	add_child(fundo)
+	var moldura := SubViewportContainer.new()
+	moldura.size = Vector2(640, 360)
+	moldura.stretch = true
+	moldura.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	fundo.add_child(moldura)
+	_mundo = SubViewport.new()
+	_mundo.size = Vector2i(640, 360)
+	_mundo.own_world_3d = true
+	moldura.add_child(_mundo)
+
+	var amb := Environment.new()
+	amb.background_mode = Environment.BG_COLOR
+	amb.background_color = Color(0.045, 0.045, 0.11)
+	amb.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	amb.ambient_light_color = Color(0.55, 0.56, 0.85)
+	amb.ambient_light_energy = 0.62
+	amb.fog_enabled = true
+	amb.fog_light_color = Color(0.075, 0.075, 0.16)
+	amb.fog_density = 0.013
+	amb.fog_sky_affect = 0.0
+	var ceu := WorldEnvironment.new()
+	ceu.environment = amb
+	_mundo.add_child(ceu)
+	rua = Rua3D.new()
+	_mundo.add_child(rua)
+	for i in 5:
+		rua.acompanhar(s)
+
+	_det = Veiculos3D.moto(rua, false)
+	_vaz = Veiculos3D.moto(rua, true, placa)
+	_mundo.add_child(_det["no"])
+	_mundo.add_child(_vaz["no"])
+	for m in [_det, _vaz]:
+		var f := SpotLight3D.new()
+		f.position = Vector3(0, 1.0, -0.9)
+		f.rotation.x = -0.13
+		f.spot_range = 42.0
+		f.spot_angle = 30.0
+		f.spot_attenuation = 0.7
+		f.light_energy = 14.0
+		f.light_specular = 0.2
+		f.light_color = Color(1.0, 0.93, 0.76)
+		m["corpo"].add_child(f)
+	_apoio = OmniLight3D.new()  # luz fraca da câmera, para as motos não sumirem
+	_apoio.omni_range = 13.0
+	_apoio.light_energy = 1.0
+	_apoio.light_specular = 0.0
+	_apoio.light_color = Color(0.75, 0.82, 1.0)
+	_mundo.add_child(_apoio)
+	_camera = Camera3D.new()
+	_camera.near = 0.2
+	_camera.far = 230.0
+	_mundo.add_child(_camera)
+	_camera.make_current()
+
+	var chuva := CanvasLayer.new()
+	chuva.layer = 2
+	add_child(chuva)
+	chuva.add_child(Desenho.new(_desenhar_chuva, 0.0, true))
+	_tela = CanvasLayer.new()
+	_tela.layer = 10
+	add_child(_tela)
+	_tela.add_child(Desenho.new(_desenhar_hud, 0.0, true))
+	var sair := Button.new()
+	sair.text = "Sair"
+	sair.focus_mode = Control.FOCUS_NONE
+	sair.position = Vector2(594, 6)
+	sair.add_theme_font_size_override("font_size", 10)
+	sair.pressed.connect(_voltar)
+	_tela.add_child(sair)
+
+
+## Aproveita o motor e a música já sintetizados pela versão 2D.
+func _sons() -> void:
+	var p := Perseguicao.new()
+	p._criar_som()
+	_motor = p._motor
+	_musica = p._musica
+	for som in [_motor, _musica]:
+		p.remove_child(som)
+		add_child(som)
+	p.free()
+
+
+# ---------------------------------------------------------------- começo e fim
+
+func _janela(titulo: String, texto: String, botoes: Array) -> void:
+	_painel = PanelContainer.new()
+	_painel.custom_minimum_size = Vector2(440, 0)
+	_tela.add_child(_painel)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 8)
+	_painel.add_child(v)
+	for l in [[titulo, 17, Color(1.0, 0.5, 0.55)], [texto, 12, Color(0.88, 0.93, 0.95)]]:
+		var r := Label.new()
+		r.text = l[0]
+		r.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		r.custom_minimum_size = Vector2(424, 0)
+		r.add_theme_font_size_override("font_size", l[1])
+		r.add_theme_color_override("font_color", l[2])
+		v.add_child(r)
+	for i in botoes.size():
+		var b := Button.new()
+		b.text = botoes[i][0]
+		b.pressed.connect(botoes[i][1])
+		v.add_child(b)
+		if i == 0:
+			Abertura.destacar(b)
+			b.grab_focus()
+	await get_tree().process_frame
+	await get_tree().process_frame
+	if is_instance_valid(_painel):
+		_painel.position = ((Vector2(640, 360) - _painel.size) / 2.0).round()
+
+
+func _convidar() -> void:
+	_janela("A FUGA DO VAZADOR · 3D (protótipo)", "Alguém saiu da Clínica Horizonte com uma mochila cheia de fichas de pacientes!\n\n• Cole atrás dele para ANOTAR A PLACA.\n• Passe por cima das fichas para recolher.\n• Desvie dos carros. Buracos e cavaletes dá para saltar.\n\nA e D (ou setas) viram, W acelera, S freia, Espaço salta.",
+		[["Ligar a moto", comecar], ["Voltar", _voltar]])
+
+
+func comecar() -> void:
+	if correndo or acabou:
+		return
+	_painel.queue_free()
+	get_viewport().gui_release_focus()
+	Jogo._musica.stream_paused = true
+	Jogo.som("moto", -10.0)
+	_motor.play()
+	_musica.play()
+	correndo = true
+	resmungar("inicio", 1.0, true)
+
+
+func _voltar() -> void:
+	set_process(false)
+	Jogo.som("blip")
+	Jogo.ir("res://cenas/Titulo.tscn")
+
+
+func _terminar(perdeu: bool) -> void:
+	correndo = false
+	acabou = true
+	Perseguicao.resultado = {"placa": placa, "lidas": lidas, "pegas": pegas, "caidas": caidas}
+	var cf := ConfigFile.new()
+	var recorde := int(cf.get_value("recorde", "fichas", 0)) if cf.load(ARQ) == OK else 0
+	if pegas > recorde:
+		cf.set_value("recorde", "fichas", pegas)
+		cf.save(ARQ)
+	Jogo.som("motor", -8.0)
+	var tw := create_tween()
+	tw.tween_property(_musica, "volume_db", -40.0, 1.6)
+	tw.parallel().tween_property(_motor, "volume_db", -40.0, 1.6)
+	await get_tree().create_timer(1.9).timeout
+	_musica.stop()
+	_motor.stop()
+	var txt := "Ele abriu distância e sumiu na chuva." if perdeu else "Ele entrou na contramão e sumiu no túnel. Seguir seria colocar mais gente em risco."
+	if lidas >= placa.length():
+		txt += "\n\nMas a placa está no caderno: %s" % placa
+	elif lidas > 0:
+		txt += "\n\nVocê só conseguiu anotar parte da placa: %s" % (placa.left(lidas) + "?".repeat(placa.length() - lidas))
+	else:
+		txt += "\n\nVocê não conseguiu ler a placa. Ainda dá para registrar o que viu."
+	txt += "\n\nFichas recuperadas: %d de %d%s" % [pegas, caidas, "  ·  novo recorde!" if pegas > recorde else ""]
+	if caidas > pegas:
+		txt += "\nAs outras %d ficaram pela rua. Dado que vaza não volta." % (caidas - pegas)
+	Jogo.som("anotar")
+	_janela("ELE ESCAPOU... POR ENQUANTO", txt, [
+		["Ir ao escritório registrar o B.O.", func(): Jogo.ir("res://cenas/Boletim.tscn")],
+		["Tentar de novo", func(): Jogo.ir("res://cenas/Perseguicao3D.tscn")], ["Voltar ao início", _voltar]])
+	terminou.emit()
+
+
+# ---------------------------------------------------------------- comandos
+
+func saltar() -> void:
+	if correndo and salto < 0.0:
+		salto = 0.0
+		Jogo.som("passo_molhado", -6.0)
+		resmungar("salto", 0.5)
+
+
+func _unhandled_input(ev: InputEvent) -> void:
+	if correndo and ev is InputEventKey and ev.pressed and not ev.echo and ev.physical_keycode == KEY_SPACE:
+		saltar()
+
+
+func _tecla(a: Key, b: Key) -> float:
+	return 1.0 if Input.is_physical_key_pressed(a) or Input.is_physical_key_pressed(b) else 0.0
+
+
+# ---------------------------------------------------------------- regras
+
+func _process(delta: float) -> void:
+	delta = minf(delta, 0.05)
+	if correndo:
+		passo(delta, Input.get_axis("esquerda", "direita"), _tecla(KEY_W, KEY_UP) - _tecla(KEY_S, KEY_DOWN))
+	elif acabou:
+		dist += 26.0 * delta
+		vel = move_toward(vel, 0.0, 11.0 * delta)
+		s += vel * delta
+	rua.acompanhar(s)
+	_posicionar(delta)
+
+
+## Um passo da simulação: lado de -1 a 1, acelera de -1 (freio) a 1.
+func passo(dt: float, lado: float, acelera: float) -> void:
+	t += dt
+	var base := 19.0 + 7.0 * t / DURACAO
+	vel = move_toward(vel, base - 0.6 + (5.5 if acelera > 0.0 else 7.0) * acelera, 12.0 * dt)
+	s += vel * dt
+	dist = maxf(DIST_MIN, dist + (base - vel) * dt)
+	# numa curva a moto escapa um pouco para fora
+	var curva := (rua.rumo(s + 2.0) - rua.rumo(s - 2.0)) / 4.0
+	vx = lerpf(vx, lado * 6.4 - curva * vel * 7.0, 1.0 - exp(-7.0 * dt))
+	x = clampf(x + vx * dt, -LIMITE, LIMITE)
+	invencivel -= dt
+	if salto >= 0.0:
+		salto += dt / SALTO
+		if salto >= 1.0:
+			salto = -1.0
+			Jogo.som("passo_molhado", -8.0)
+	_vazador(dt)
+	_mover_obstaculos(dt)
+	_mover_fichas(dt)
+	_ler_placa(dt)
+	_fala_t -= dt
+	_quieto -= dt
+	if dist > 50.0:
+		resmungar("longe", 0.02)
+	elif _quieto < -4.0:
+		resmungar("tempo")
+	if t >= DURACAO:
+		_terminar(false)
+	elif dist > DIST_PERDEU:
+		_terminar(true)
+
+
+func altura() -> float:
+	return 0.0 if salto < 0.0 else sin(PI * salto) * ALTURA
+
+
+func _vazador(dt: float) -> void:
+	var vs := s + dist
+	v_x = move_toward(v_x, FAIXAS[v_faixa], 4.6 * dt)
+	_prox_troca -= dt
+	var perigo := obstaculos.any(func(o): return absf(o["x"] - FAIXAS[v_faixa]) < 1.5 and o["s"] > vs - 3.0 and o["s"] - vs < 17.0)
+	if perigo or _prox_troca <= 0.0:
+		var livres := [0, 1, 2].filter(func(f): return absi(f - v_faixa) == 1 and obstaculos.all(func(o): return absf(o["x"] - FAIXAS[f]) > 1.5 or o["s"] < vs - 6.0 or o["s"] - vs > 22.0))
+		if not livres.is_empty():
+			v_faixa = livres[randi() % livres.size()]
+		_prox_troca = randf_range(2.8, 4.8)
+	_prox_ficha -= dt
+	if _prox_ficha <= 0.0 and t < DURACAO - 3.0:
+		_prox_ficha = randf_range(1.0, 1.6)
+		for i in 1 + randi() % 3:
+			caidas += 1
+			var no := Node3D.new()
+			rua.caixa(no, Vector3(0.42, 0.56, 0.02), Vector3.ZERO, rua.cor(Color(0.97, 0.96, 0.88), 1.0))
+			rua.caixa(no, Vector3(0.13, 0.13, 0.03), Vector3(-0.11, 0.18, 0), rua.cor(Color(0.85, 0.25, 0.3), 1.0))
+			for k in 3:
+				rua.caixa(no, Vector3(0.3, 0.03, 0.03), Vector3(0, 0.02 - k * 0.1, 0), rua.cor(Color(0.45, 0.5, 0.6), 1.0))
+			_mundo.add_child(no)
+			fichas.append({"s": vs - 1.4 - i * 1.6, "x": v_x, "x1": clampf(v_x + randf_range(-0.7, 0.7), -4.0, 4.0), "v": 9.0, "h": 1.5, "idade": 0.0, "giro": randf() * TAU, "no": no})
+
+
+func _chegada(o: Dictionary) -> float:
+	return (o["s"] - s) / maxf(4.0, vel - o["v"])
+
+
+func _mover_obstaculos(dt: float) -> void:
+	_prox_obst -= dt
+	if _prox_obst <= 0.0 and t < DURACAO - 3.0:
+		_prox_obst = lerpf(1.35, 0.8, t / DURACAO) * randf_range(0.85, 1.25)
+		_novo_obstaculo()
+	for o in obstaculos:
+		o["s"] += o["v"] * dt
+		if invencivel <= 0.0 and absf(o["s"] - s) < o["meia"] + 0.9 and absf(o["x"] - x) < o["larg"] + 0.28:
+			if o["v"] > 0.0 or altura() < 0.45:
+				_bater(o)
+	for o in obstaculos:
+		if o["s"] < s - 14.0:
+			o["no"].queue_free()
+	obstaculos = obstaculos.filter(func(o): return o["s"] >= s - 14.0)
+
+
+func _novo_obstaculo() -> void:
+	var tipo: String = ["carro_seda", "carro_furgao", "taxi", "buraco", "cavalete"][randi() % 5]
+	var carro := not tipo in ["buraco", "cavalete"]
+	var f := randi() % 3
+	var o := {"tipo": tipo, "s": maxf(s + 95.0, s + dist + 45.0), "x": FAIXAS[f], "v": randf_range(7.0, 10.0) if carro else 0.0,
+		"meia": 2.15 if carro else (0.5 if tipo == "buraco" else 0.15), "larg": 0.88 if carro else (0.6 if tipo == "buraco" else 0.8)}
+	# sempre sobra uma faixa livre
+	var juntas := {f: true}
+	for q in obstaculos:
+		if absf(_chegada(q) - _chegada(o)) < 1.0:
+			juntas[FAIXAS.find(q["x"])] = true
+		if q["x"] == o["x"] and absf(q["s"] - o["s"]) < 17.0:
+			return
+	if juntas.size() > 2:
+		return
+	o["no"] = Veiculos3D.carro(rua, tipo) if carro else (Veiculos3D.buraco(rua) if tipo == "buraco" else Veiculos3D.cavalete(rua))
+	_mundo.add_child(o["no"])
+	obstaculos.append(o)
+
+
+func _bater(o: Dictionary) -> void:
+	invencivel = 1.7
+	batidas += 1
+	vel *= 0.45
+	vx = 5.0 * (signf(x - o["x"]) if x != o["x"] else 1.0)
+	_tremor = 0.35
+	leitura = 0.0
+	resmungar("batida", 1.0, true)
+	Jogo.som("erro", -2.0)
+	Jogo.som("porta", 0.0)
+	var perdeu := mini(2, pegas)
+	pegas -= perdeu
+	_avisos = [["BATEU!" + ("  -%d fichas" % perdeu if perdeu else ""), Color(1.0, 0.45, 0.4), 0.0]]
+
+
+func _mover_fichas(dt: float) -> void:
+	for f in fichas:
+		f["idade"] += dt
+		f["s"] += f["v"] * dt
+		f["v"] = move_toward(f["v"], 0.0, 9.0 * dt)
+		f["x"] = move_toward(f["x"], f["x1"], 1.5 * dt)
+		f["h"] = move_toward(f["h"], 0.85, 0.9 * dt)
+		f["giro"] += dt * 3.2
+		if absf(f["s"] - s) < 1.4 and absf(f["x"] - x) < 1.05 and altura() < 1.0:
+			f["pega"] = true
+			pegas += 1
+			Jogo.som("acerto", -9.0)
+			resmungar("ficha", 0.2)
+	for f in fichas:
+		if f.has("pega") or f["s"] < s - 8.0:
+			f["fim"] = true
+			f["no"].queue_free()
+	fichas = fichas.filter(func(f): return not f.has("fim"))
+
+
+func lendo() -> bool:
+	return correndo and lidas < placa.length() and dist < DIST_LER and absf(x - v_x) < 1.25 and invencivel <= 0.0
+
+
+func _ler_placa(dt: float) -> void:
+	if not lendo():
+		leitura = maxf(0.0, leitura - dt * 0.3)
+		return
+	leitura += dt
+	if leitura < TEMPO_LETRA:
+		return
+	leitura = 0.0
+	lidas += 1
+	Jogo.som("anotar", -4.0)
+	if lidas in [2, 5]:
+		resmungar("letra")
+	if lidas == placa.length():
+		Jogo.som("vitoria", -4.0)
+		resmungar("placa", 1.0, true)
+		_avisos = [["PLACA ANOTADA!  Agora, as fichas", Color(1.0, 0.88, 0.4), 0.0]]
+
+
+func resmungar(motivo: String, chance := 1.0, urgente := false) -> void:
+	if not urgente and (_quieto > 0.0 or randf() > chance):
+		return
+	if not _sacos.has(motivo) or _sacos[motivo].is_empty():
+		_sacos[motivo] = Perseguicao.RESMUNGOS[motivo].duplicate()
+		_sacos[motivo].shuffle()
+	fala = _sacos[motivo].pop_back()
+	_fala_t = 1.6 + fala.length() * 0.045
+	_quieto = _fala_t + 2.5
+	Jogo.som("tecla", -4.0)
+
+
+# ---------------------------------------------------------------- imagem
+
+func _posicionar(delta: float) -> void:
+	var agora := Time.get_ticks_msec() / 1000.0
+	_det["no"].transform = rua.quadro(s, x, altura())
+	_det["corpo"].rotation = Vector3(0.25 * cos(PI * salto) if salto >= 0.0 else 0.0, -vx * 0.03, -vx * 0.075)
+	_det["no"].get_node("Sombra").position.y = 0.03 - altura()
+	_det["cachecol"].rotation = Vector3(0.25 + sin(agora * 11.0) * 0.16, sin(agora * 7.0) * 0.3, 0)
+	_det["corpo"].visible = invencivel <= 0.0 or acabou or fmod(invencivel, 0.34) > 0.1
+	var dx := FAIXAS[v_faixa] - v_x as float
+	_vaz["no"].transform = rua.quadro(s + dist, v_x)
+	_vaz["corpo"].rotation.z = lerpf(_vaz["corpo"].rotation.z, -clampf(dx, -1.0, 1.0) * 0.32, 1.0 - exp(-8.0 * delta))
+	for o in obstaculos:
+		o["no"].transform = rua.quadro(o["s"], o["x"])
+	for f in fichas:
+		f["no"].transform = rua.quadro(f["s"], f["x"], f["h"] + sin(f["giro"]) * 0.12)
+		f["no"].rotate_object_local(Vector3.UP, sin(f["giro"] * 0.8) * 0.9)
+	_cam_x = lerpf(_cam_x, x * 0.8, 1.0 - exp(-6.0 * delta))
+	_tremor = move_toward(_tremor, 0.0, 0.9 * delta)
+	var trem := Vector3(sin(agora * 71.0), sin(agora * 93.0), 0) * _tremor
+	var olho := rua.ponto(s - 4.6, _cam_x, 3.15 + altura() * 0.35)
+	_camera.look_at_from_position(olho + trem, rua.ponto(s + 9.0, _cam_x * 0.8 + x * 0.12, 0.75), Vector3.UP)
+	_camera.rotate_object_local(Vector3.FORWARD, vx * 0.008)
+	_camera.fov = lerpf(_camera.fov, 62.0 + clampf(vel - 12.0, 0.0, 20.0) * 0.9, 1.0 - exp(-4.0 * delta))
+	_apoio.position = rua.ponto(s + 1.0, _cam_x, 4.2)
+	_motor.pitch_scale = clampf(0.55 + vel / 26.0, 0.5, 1.8)
+	for a in _avisos:
+		a[2] += delta
+	_avisos = _avisos.filter(func(a): return a[2] < 1.6)
+
+
+## Riscos de chuva que abrem a partir do fim da rua, mais longos com a velocidade.
+func _desenhar_chuva(ci: CanvasItem) -> void:
+	var agora := Time.get_ticks_msec() / 1000.0
+	var foco := Vector2(320, 105)
+	for i in 110:
+		var fase := fposmod(agora * (0.9 + fmod(i * 0.37, 0.7)) + i * 0.618034, 1.0)
+		var dir := Vector2.from_angle(i * 2.39996)
+		var p := foco + dir * Vector2(1.0, 0.75) * (50.0 + 420.0 * fase * fase) + Vector2(0, 60.0 * fase)
+		var c := (dir + Vector2(0, 0.55)) * (3.0 + (6.0 + vel * 0.5) * fase)
+		ci.draw_line(p, p + c, Color(0.72, 0.82, 1.0, 0.1 + 0.3 * fase), 1.0)
+
+
+func _texto(ci: CanvasItem, p: Vector2, txt: String, tam: int, c: Color, larg := -1.0, onde := HORIZONTAL_ALIGNMENT_LEFT) -> void:
+	var f := ThemeDB.fallback_font
+	ci.draw_string_outline(f, p, txt, onde, larg, tam, 5, Color(0.02, 0.03, 0.07, 0.95))
+	ci.draw_string(f, p, txt, onde, larg, tam, c)
+
+
+func _desenhar_hud(ci: CanvasItem) -> void:
+	if not correndo:
+		return
+	var f := ThemeDB.fallback_font
+	var o := Vector2(228, 6)
+	ci.draw_rect(Rect2(o - Vector2(2, 2), Vector2(188, 50)), Color(0.02, 0.03, 0.07, 0.9))
+	ci.draw_rect(Rect2(o, Vector2(184, 46)), Color(0.94, 0.94, 0.9))
+	ci.draw_rect(Rect2(o, Vector2(184, 12)), Color(0.16, 0.3, 0.72))
+	ci.draw_string(f, o + Vector2(0, 10), "NOVA AURORA", HORIZONTAL_ALIGNMENT_CENTER, 184, 9, Color.WHITE)
+	for i in placa.length():
+		var c := o + Vector2(6 + i * 25, 0)
+		if i < lidas:
+			ci.draw_string(f, c + Vector2(0, 38), placa[i], HORIZONTAL_ALIGNMENT_CENTER, 22, 24, Color(0.08, 0.08, 0.14))
+		else:
+			ci.draw_rect(Rect2(c + Vector2(3, 18), Vector2(16, 22)), Color(0.72, 0.74, 0.76))
+			if i == lidas:
+				ci.draw_rect(Rect2(c + Vector2(3, 40), Vector2(16.0 * leitura / TEMPO_LETRA, 3)), Color(0.1, 0.65, 0.5))
+	if lidas < placa.length():
+		var dica := "Anotando... fique atrás dele!" if lendo() else ("Acelere para ler a placa" if dist >= DIST_LER else "Fique bem atrás dele")
+		_texto(ci, o + Vector2(0, 62), dica, 11, Color(1.0, 0.9, 0.55), 184, HORIZONTAL_ALIGNMENT_CENTER)
+	if lendo():
+		var alvo: Vector3 = _vaz["placa"].global_position
+		if not _camera.is_position_behind(alvo):
+			var p := _camera.unproject_position(alvo)
+			ci.draw_arc(p, 20, 0, TAU, 28, Color(1.0, 0.85, 0.4, 0.9), 1.5)
+			ci.draw_arc(p, 24, -PI / 2, -PI / 2 + TAU * leitura / TEMPO_LETRA, 28, Color(0.5, 1.0, 0.8), 2.5)
+	_texto(ci, Vector2(10, 20), "Fichas: %d" % pegas, 14, Color(0.75, 1.0, 0.95))
+	_texto(ci, Vector2(10, 36), "Distância: %d m" % int(dist), 11, Color(1.0, 0.55, 0.5) if dist > 50.0 else Color(0.85, 0.9, 0.95))
+	ci.draw_rect(Rect2(440, 14, 130, 5), Color(0.05, 0.06, 0.1, 0.85))
+	ci.draw_rect(Rect2(440, 14, 130.0 * t / DURACAO, 5), Color(0.95, 0.4, 0.45))
+	_texto(ci, Vector2(440, 32), "Túnel", 10, Color(0.85, 0.9, 0.95), 130, HORIZONTAL_ALIGNMENT_RIGHT)
+	_velocimetro(ci, Vector2(588, 312))
+	for a in _avisos:
+		_texto(ci, Vector2(0, 110 - a[2] * 8.0), a[0], 18, Color(a[1], 1.0 - maxf(0.0, a[2] - 1.1) * 2.0), 640, HORIZONTAL_ALIGNMENT_CENTER)
+	if _fala_t > 0.0 and fala != "":
+		var w := f.get_string_size(fala, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x + 16.0
+		var cabeca := _camera.unproject_position(_det["no"].global_position + Vector3(0, 2.05, 0))
+		var r := Rect2(clampf(cabeca.x - w - 24.0, 8.0, 632.0 - w), clampf(cabeca.y - 30.0, 84.0, 300.0), w, 21)
+		var a := clampf(_fala_t * 4.0, 0.0, 1.0)
+		ci.draw_rect(r.grow(1), Color(0.07, 0.07, 0.13, a))
+		ci.draw_rect(r, Color(0.97, 0.96, 0.9, a))
+		ci.draw_colored_polygon(PackedVector2Array([Vector2(r.end.x - 16, r.end.y - 1), Vector2(r.end.x - 4, r.end.y - 1), Vector2(r.end.x + 8, r.end.y + 9)]), Color(0.97, 0.96, 0.9, a))
+		ci.draw_string(f, r.position + Vector2(8, 15), fala, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(0.1, 0.1, 0.17, a))
+
+
+func _velocimetro(ci: CanvasItem, c: Vector2) -> void:
+	ci.draw_circle(c, 40, Color(0.02, 0.03, 0.07, 0.6))
+	ci.draw_arc(c, 38, PI * 0.75, PI * 2.25, 32, Color(0.75, 0.85, 0.95, 0.8), 1.5)
+	for i in 9:
+		var d := Vector2.from_angle(PI * (0.75 + 1.5 * i / 8.0))
+		ci.draw_line(c + d * 32, c + d * 37, Color(1, 1, 1, 0.9) if i < 7 else Color(1.0, 0.4, 0.4), 1.5)
+	var kmh := vel * 3.6
+	ci.draw_line(c, c + Vector2.from_angle(PI * (0.75 + 1.5 * clampf(kmh / 160.0, 0.0, 1.0))) * 30.0, Color(1.0, 0.4, 0.45), 2.0)
+	_texto(ci, c + Vector2(-30, 24), "%d" % kmh, 13, Color.WHITE, 60, HORIZONTAL_ALIGNMENT_CENTER)
+	_texto(ci, c + Vector2(-30, 35), "km/h", 8, Color(0.75, 0.85, 0.95), 60, HORIZONTAL_ALIGNMENT_CENTER)

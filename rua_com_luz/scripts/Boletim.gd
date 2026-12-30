@@ -233,7 +233,7 @@ func _registrar() -> void:
 	_retorno.add_theme_color_override("font_color", Color(0.88, 0.93, 0.95))
 	var b := _botao("Investigar o que aconteceu na clínica", _investigar)
 	Abertura.destacar(b)
-	_botao("Perseguir de novo", func(): Jogo.ir("res://cenas/Perseguicao.tscn"))
+	_botao("Perseguir de novo", func(): Jogo.ir("res://cenas/Perseguicao%s.tscn" % ("3D" if Perseguicao3D.veio_daqui else "")))
 	_botao("Voltar ao início", func(): Jogo.ir("res://cenas/Titulo.tscn"))
 	b.grab_focus()
 

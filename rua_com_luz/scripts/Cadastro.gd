@@ -89,6 +89,7 @@ func _ready() -> void:
 	Abertura.destacar(livre)
 	livre.pressed.connect(func():
 		Jogo.som("blip")
+		Perseguicao3D.veio_daqui = false
 		Jogo.ir("res://cenas/Perseguicao.tscn"))
 	ui.add_child(livre)
 	fundo.pronto.connect(func(): livre.visible = true)

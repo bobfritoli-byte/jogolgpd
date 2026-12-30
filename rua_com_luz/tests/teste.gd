@@ -222,6 +222,7 @@ func _rodar() -> void:
 	await roteiros(com_servidor)
 	await telas(com_servidor)
 	await perseguicao()
+	await perseguicao_3d()
 	print("RESULTADO: %d falha(s)" % falhas)
 	get_tree().quit(1 if falhas > 0 else 0)
 
@@ -513,3 +514,57 @@ func perseguicao() -> void:
 			b.responder(c["c"])
 			b.continuar()
 		ok(b.pronto and b.de_primeira == 0, "B.O. registrado")
+
+
+## Piloto da versão 3D: [lado, acelera].
+static func pilotar_3d(p: Perseguicao3D, atras: bool) -> Array:
+	var alvo := p.x
+	var nota := -INF
+	for i in 17:
+		var cx := -4.0 + i * 0.5
+		var n := -absf(cx - p.x) * 1.2
+		if atras:
+			n -= absf(cx - p.v_x) * (1.0 if p.lidas < 7 else 0.3)
+		for f in p.fichas:
+			if f["s"] > p.s and f["s"] < p.s + 16.0 and absf(f["x"] - cx) < 0.8:
+				n += 1.2
+		for o in p.obstaculos:
+			var chega := p._chegada(o)
+			var ao_lado: bool = absf(o["s"] - p.s) < o["meia"] + 2.0
+			if o["s"] < p.s - o["meia"] - 1.5 or chega > 1.7:
+				continue
+			if absf(o["x"] - cx) < o["larg"] + 0.75:
+				n -= 40.0
+			elif ao_lado and signf(o["x"] - p.x) != signf(o["x"] - cx):
+				n -= 60.0
+		if n > nota:
+			nota = n
+			alvo = cx
+	for o in p.obstaculos:
+		if o["v"] == 0.0 and o["s"] > p.s and o["s"] - p.s < p.vel * 0.3 and absf(o["x"] - p.x) < o["larg"] + 0.3:
+			p.saltar()
+	return [clampf((alvo - p.x) * 1.6, -1.0, 1.0), 1.0 if atras and p.dist > 9.0 else 0.0]
+
+
+func perseguicao_3d() -> void:
+	var completas := 0
+	for rodada in 4:
+		seed(300 + rodada)
+		var p: Perseguicao3D = await abrir_nova("Perseguicao3D")
+		if p == null:
+			return
+		p.set_process(false)
+		p.comecar()
+		for i in 60 * 80:
+			if not p.correndo:
+				break
+			var c: Array = pilotar_3d(p, true) if rodada < 3 else [0.0, 0.0]
+			p.passo(1.0 / 60.0, c[0], c[1])
+			if i % 20 == 0:
+				p.rua.acompanhar(p.s)
+		ok(p.acabou, "perseguição 3D %d termina (%.0f s, %d letras, %d de %d fichas, %d batidas, %.0f m)" % [rodada + 1, p.t, p.lidas, p.pegas, p.caidas, p.batidas, p.s])
+		ok(p.s + 200.0 < Rua3D.TOTAL, "a rua 3D não acaba antes")
+		if p.lidas == 7:
+			completas += 1
+		await aguardar(func(): return is_instance_valid(p._painel) and p._painel.is_inside_tree())
+	ok(completas >= 2, "dá para anotar a placa na versão 3D (%d de 3)" % completas)

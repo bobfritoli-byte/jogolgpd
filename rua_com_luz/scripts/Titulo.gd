@@ -48,6 +48,8 @@ func _ready() -> void:
 		["Sobre o jogo", _sobre],
 		["Trocar participante", _trocar],
 	]
+	if not DisplayServer.is_touchscreen_available():
+		opcoes.insert(1, ["Perseguição 3D (protótipo, computador)", _perseguir_3d])
 	for o in opcoes:
 		var b := Button.new()
 		b.text = o[0]
@@ -91,7 +93,13 @@ func _comecar(caso := 2) -> void:
 
 func _perseguir() -> void:
 	Jogo.som("blip")
+	Perseguicao3D.veio_daqui = false
 	Jogo.ir("res://cenas/Perseguicao.tscn")
+
+
+func _perseguir_3d() -> void:
+	Jogo.som("blip")
+	Jogo.ir("res://cenas/Perseguicao3D.tscn")
 
 
 func _ir_casos() -> void:
