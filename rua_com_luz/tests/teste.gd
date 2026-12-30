@@ -111,7 +111,8 @@ func _rodar() -> void:
 
 	var rua := await esperar_cena("Rua")
 	ok(rua != null, "rua abre")
-	await esperar(200)  # intro
+	await aguardar(func(): return rua.chegou and jogo.pode_agir())  # chegada de moto e intro
+	ok(rua.chegou and rua.detetive.visible and not rua.detetive.ocupado, "detetive chega de moto e desce")
 	ok(rua.detetive != null and rua.detetive.spr.sprite_frames.get_frame_count("examinar") == 9, "detetive com 3 animações")
 	rua.detetive.position.x = rua.X_TELAO - 30
 	rua._ler_telao()
