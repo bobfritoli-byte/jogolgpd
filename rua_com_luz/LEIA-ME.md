@@ -1,22 +1,28 @@
 # Rua com luz (proposta para testar)
 
 Caminhada com aceleração, luz 2D de verdade, reflexo no asfalto molhado,
-névoa e relâmpago suave na rua do Caso 2. Compare em `rua_antes_e_depois.mp4`.
+névoa e relâmpago suave na rua do Caso 2. As oito fachadas em pixel art
+substituem os prédios desenhados por código. Veja `rua_com_fachadas.mp4`
+(resultado atual) e `rua_antes_e_depois.mp4` (só a luz e a caminhada).
 
 Esta pasta não altera o jogo atual: o `.gdignore` faz o Godot ignorá-la.
 
 ## Como testar
-1. Copie `scripts/` e `build/` daqui para a raiz do repositório, aceitando substituir.
+1. Copie `assets/`, `scripts/`, `tests/`, `tools/` e `build/` daqui para a raiz do repositório, aceitando substituir.
 2. Abra o projeto no Godot 4.3 e aperte F5.
 3. Para desfazer (descarta mudanças não salvas em commit nestes arquivos):
-   `git checkout -- scripts build` e apague `scripts/Atmosfera.gd`.
+   `git checkout -- scripts tests build` e apague `scripts/Atmosfera.gd`,
+   `assets/cenario/` e `tools/preparar_predios.py`.
 
 ## O que muda
 - `scripts/Atmosfera.gd` (novo): luzes, reflexo, névoa, bordas escuras e relâmpago
 - `scripts/Detetive.gd`: aceleração, passo pela distância, sombra e respingos
 - `scripts/Cena.gd`: a câmera se adianta para o lado em que ele anda
 - `scripts/Jogo.gd`: sons de passo
-- `scripts/Rua.gd`: liga tudo isso na rua
+- `scripts/Rua.gd`: liga tudo isso na rua, que ficou mais comprida (1800 para 2355 px)
+- `assets/cenario/rua/`: fachadas e, em `*_luz.png`, só as janelas acesas
+- `tools/preparar_predios.py`: converte as imagens originais para o tamanho do jogo
+- `tests/teste.gd`: usa as novas posições da rua
 - `build/web/`: versão Web já exportada com as mudanças
 
 ## Falta testar

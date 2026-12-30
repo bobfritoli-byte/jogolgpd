@@ -2,11 +2,21 @@ extends Cena
 ## Rua chuvosa de Nova Aurora: telão com a notícia do vazamento,
 ## o sujeito de capuz que vende "consultas" e a porta da clínica.
 
-const LARGURA := 1800.0
+const LARGURA := 2355.0
 const CHAO := 306.0
-const X_TELAO := 470.0
-const X_GOLPISTA := 905.0
-const X_PORTA := 1572.0
+const X_TELAO := 652.0
+const X_GOLPISTA := 1150.0
+const X_PORTA := 1992.0
+const POSTES := [246, 786, 1494, 2230]
+const PASTA := "res://assets/cenario/rua/"
+## Fachadas, da esquerda para a direita: [imagem, x da parede, sobra], em que
+## "sobra" é o quanto toldos e beirais passam da parede para a esquerda. Os
+## números saem de tools/preparar_predios.py. O beco vem antes dos vizinhos
+## para os toldos deles passarem por cima.
+const PREDIOS := [
+	["beco", 1072, 0], ["ramen", 0, 3], ["mercearia", 261, 7], ["telao", 502, 15],
+	["celular", 802, 10], ["bar", 1264, 4], ["cambio", 1511, 10], ["clinica", 1827, 4],
+]
 
 var golpista: Npc
 var clima: Atmosfera
@@ -17,6 +27,7 @@ func _ready() -> void:
 	add_child(Desenho.new(func(ci): Cenarios.ceu(ci, 640.0), 1.0))
 	add_child(Desenho.new(func(ci): Cenarios.silhuetas(ci, 11, -20, 1000, 250, 70, 190, Color(0.07, 0.07, 0.14), Color(0.95, 0.7, 0.45, 0.45), 0.18), 0.85))
 	add_child(Desenho.new(func(ci): Cenarios.silhuetas(ci, 23, -20, 1300, 270, 60, 150, Color(0.1, 0.1, 0.18), Color(0.95, 0.75, 0.5, 0.6), 0.22), 0.6))
+	_predios()
 	add_child(Desenho.new(_desenhar_rua))
 	clima = Atmosfera.new().montar(LARGURA, CHAO + 9)
 	add_child(clima)
@@ -123,23 +134,25 @@ func _entrar() -> void:
 # ---------------------------------------------------------------- cenário
 
 func _letreiros() -> void:
+	# posição do meio do letreiro, na linha de base do texto
 	var lista := [
-		["RAMEN 24H", Color(1.0, 0.35, 0.6), 14, Vector2(70, 196)],
-		["FARMÁCIA", Color(0.35, 1.0, 0.55), 12, Vector2(345, 238)],
-		["CONSERTO DE CELULAR", Color(0.35, 0.75, 1.0), 10, Vector2(640, 220)],
-		["BAR NOIR", Color(1.0, 0.65, 0.25), 14, Vector2(1010, 205)],
-		["CÂMBIO", Color(0.95, 0.9, 0.35), 11, Vector2(1230, 232)],
-		["CLÍNICA HORIZONTE", Color(0.4, 1.0, 0.9), 14, Vector2(1478, 128)],
+		["RAMEN 24H", Color(1.0, 0.35, 0.6), 14, Vector2(130, 211)],
+		["MERCEARIA", Color(1.0, 0.85, 0.4), 12, Vector2(381, 196)],
+		["FARMÁCIA", Color(0.35, 1.0, 0.55), 12, Vector2(582, 223)],
+		["CONSERTO DE CELULAR", Color(0.35, 0.75, 1.0), 10, Vector2(937, 215)],
+		["BAR NOIR", Color(1.0, 0.65, 0.25), 14, Vector2(1386, 217)],
+		["CÂMBIO", Color(0.95, 0.9, 0.35), 11, Vector2(1640, 216)],
+		["CLÍNICA HORIZONTE", Color(0.4, 1.0, 0.9), 14, Vector2(X_PORTA + 10, 222)],
 	]
 	for l in lista:
 		var n := Neon.new(l[0], l[1], l[2], true, l[0] != "CLÍNICA HORIZONTE")
-		n.position = l[3]
+		n.position = l[3] - Vector2(round(n.largura() / 2.0), 0)
 		n.z_index = 1
 		n.material = Atmosfera.sem_sombra()
 		add_child(n)
-		clima.luz(l[3] + Vector2(n.largura() / 2.0, -4), l[1], 105.0, 1.0, 0.0, 0.3, n)
+		clima.luz(l[3] - Vector2(0, 4), l[1], 105.0, 1.0, 0.0, 0.3, n)
 	var cruz := Desenho.new(_desenhar_cruz)
-	cruz.position = Vector2(1448, 122)
+	cruz.position = Vector2(X_PORTA - 88, 217)
 	cruz.z_index = 1
 	cruz.material = Atmosfera.sem_sombra()
 	add_child(cruz)
@@ -155,16 +168,16 @@ func _desenhar_cruz(ci: CanvasItem) -> void:
 
 ## Luzes sem letreiro: postes, telão e a porta da clínica.
 func _luzes() -> void:
-	for x in [250, 760, 1330, 1700]:
+	for x in POSTES:
 		clima.luz(Vector2(x + 14, 215), Color(1.0, 0.8, 0.5), 150.0, 1.5, 0.08, 0.0)
-	clima.luz(Vector2(477, 190), Color(0.45, 0.6, 1.0), 190.0, 0.8, 0.2, 0.12)
-	clima.luz(Vector2(1572, 262), Color(0.7, 1.0, 1.0), 130.0, 0.8, 0.0, 0.12)
+	clima.luz(Vector2(X_TELAO, 190), Color(0.45, 0.6, 1.0), 190.0, 0.8, 0.2, 0.12)
+	clima.luz(Vector2(X_PORTA, 262), Color(0.7, 1.0, 1.0), 130.0, 0.8, 0.0, 0.12)
 
 
 func _telao() -> void:
 	var tela := Control.new()
-	tela.position = Vector2(392, 66)
-	tela.size = Vector2(170, 86)
+	tela.position = Vector2(569, 35)
+	tela.size = Vector2(168, 103)
 	tela.clip_contents = true
 	tela.z_index = 1
 	tela.material = Atmosfera.sem_sombra()
@@ -176,25 +189,26 @@ func _telao() -> void:
 	tela.add_child(fundo)
 	var faixa := ColorRect.new()
 	faixa.color = Color(0.8, 0.1, 0.15)
-	faixa.size = Vector2(170, 16)
+	faixa.position = Vector2(0, 12)
+	faixa.size = Vector2(168, 16)
 	faixa.use_parent_material = true
 	tela.add_child(faixa)
 	var plantao := Label.new()
 	plantao.text = "PLANTÃO NAC 24"
-	plantao.position = Vector2(4, 0)
+	plantao.position = Vector2(4, 12)
 	plantao.add_theme_font_size_override("font_size", 10)
 	plantao.use_parent_material = true
 	tela.add_child(plantao)
 	var manchete := Label.new()
 	manchete.text = "VAZAMENTO DE DADOS\nNA HORIZONTE SAÚDE"
-	manchete.position = Vector2(6, 22)
+	manchete.position = Vector2(6, 34)
 	manchete.add_theme_font_size_override("font_size", 13)
 	manchete.add_theme_color_override("font_color", Color(1, 0.95, 0.85))
 	manchete.use_parent_material = true
 	tela.add_child(manchete)
 	var rodape := Label.new()
 	rodape.text = "• Pacientes devem confirmar avisos só pelos canais oficiais • Especialistas alertam para golpes por SMS e e-mail • Nunca informe senhas por mensagem •"
-	rodape.position = Vector2(170, 66)
+	rodape.position = Vector2(170, 80)
 	rodape.add_theme_font_size_override("font_size", 10)
 	rodape.add_theme_color_override("font_color", Color(1, 0.9, 0.4))
 	rodape.use_parent_material = true
@@ -203,55 +217,28 @@ func _telao() -> void:
 	tw.tween_property(rodape, "position:x", -760.0, 22.0).from(170.0)
 
 
+## Fachadas em pixel art. Cada uma tem uma segunda imagem só com as janelas
+## acesas, que ignora a escuridão da cena e por isso parece emitir luz.
+func _predios() -> void:
+	for p in PREDIOS:
+		for camada in ["", "_luz"]:
+			var spr := Sprite2D.new()
+			spr.texture = load(PASTA + p[0] + camada + ".png")
+			spr.centered = false
+			spr.position = Vector2(p[1] - p[2], CHAO - 10 - spr.texture.get_height())
+			if camada == "_luz":
+				spr.material = Atmosfera.sem_sombra()
+			add_child(spr)
+
+
 func _desenhar_rua(ci: CanvasItem) -> void:
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 4242
-	Cenarios.predio(ci, rng, 0, 180, 250, Color(0.13, 0.12, 0.19), CHAO - 10, Color(1.0, 0.6, 0.45), Color(0.55, 0.1, 0.25))
-	Cenarios.predio(ci, rng, 180, 140, 200, Color(0.11, 0.13, 0.2), CHAO - 10, Color(0.9, 0.85, 0.6), Color(0.2, 0.3, 0.5))
-	# prédio do telão
-	ci.draw_rect(Rect2(320, 30, 300, CHAO - 40), Color(0.1, 0.1, 0.15))
-	ci.draw_rect(Rect2(320, 30, 300, 2), Color(0.2, 0.2, 0.27))
-	ci.draw_rect(Rect2(384, 58, 186, 102), Color(0.05, 0.05, 0.07))
-	ci.draw_rect(Rect2(386, 60, 182, 98), Color(0.2, 0.3, 0.6, 0.3))
-	ci.draw_colored_polygon(PackedVector2Array([Vector2(392, 152), Vector2(562, 152), Vector2(600, CHAO - 10), Vector2(350, CHAO - 10)]), Color(0.4, 0.55, 1.0, 0.05))
-	ci.draw_rect(Rect2(330, CHAO - 56, 120, 46), Color(0.05, 0.08, 0.06))
-	ci.draw_rect(Rect2(334, CHAO - 50, 112, 38), Color(0.4, 1.0, 0.6, 0.35))
-	ci.draw_rect(Rect2(470, CHAO - 56, 140, 46), Color(0.07, 0.07, 0.1))
-	ci.draw_rect(Rect2(476, CHAO - 48, 40, 38), Color(0.15, 0.15, 0.2))
-	Cenarios.predio(ci, rng, 620, 200, 230, Color(0.12, 0.11, 0.17), CHAO - 10, Color(0.45, 0.75, 1.0), Color(0.1, 0.25, 0.45))
-	# beco
-	ci.draw_rect(Rect2(820, 60, 150, CHAO - 70), Color(0.035, 0.035, 0.06))
-	ci.draw_rect(Rect2(840, 120, 110, CHAO - 130), Color(0.05, 0.05, 0.08))
-	for i in 5:
-		ci.draw_rect(Rect2(846, 140 + i * 28, 16, 2), Color(0.15, 0.15, 0.2))
-		ci.draw_rect(Rect2(928, 132 + i * 30, 14, 2), Color(0.15, 0.15, 0.2))
-	ci.draw_rect(Rect2(930, CHAO - 34, 34, 24), Color(0.12, 0.2, 0.16))
-	ci.draw_rect(Rect2(928, CHAO - 36, 38, 4), Color(0.16, 0.26, 0.2))
-	ci.draw_rect(Rect2(848, 200, 4, 96), Color(0.12, 0.12, 0.16))
-	Cenarios.predio(ci, rng, 970, 220, 240, Color(0.14, 0.1, 0.15), CHAO - 10, Color(1.0, 0.7, 0.35), Color(0.45, 0.2, 0.1))
-	Cenarios.predio(ci, rng, 1190, 220, 190, Color(0.1, 0.12, 0.16), CHAO - 10, Color(0.95, 0.9, 0.5), Color(0.35, 0.3, 0.1))
-	# clínica
-	ci.draw_rect(Rect2(1410, 70, 390, CHAO - 80), Color(0.2, 0.28, 0.31))
-	ci.draw_rect(Rect2(1410, 70, 390, 3), Color(0.35, 0.48, 0.5))
-	var y := 160
-	while y < 220:
-		var x := 1430
-		while x < 1790:
-			ci.draw_rect(Rect2(x, y, 28, 16), Color(0.75, 0.95, 1.0, 0.45))
-			ci.draw_rect(Rect2(x + 13, y, 2, 16), Color(0.2, 0.28, 0.31))
-			x += 42
-		y += 30
-	ci.draw_rect(Rect2(1424, CHAO - 76, 366, 66), Color(0.1, 0.15, 0.17))
-	ci.draw_rect(Rect2(1430, CHAO - 70, 354, 60), Color(0.75, 0.97, 1.0, 0.55))
-	ci.draw_rect(Rect2(1548, CHAO - 72, 48, 62), Color(0.1, 0.15, 0.17))
-	ci.draw_rect(Rect2(1551, CHAO - 69, 20, 59), Color(0.9, 1.0, 1.0, 0.7))
-	ci.draw_rect(Rect2(1573, CHAO - 69, 20, 59), Color(0.9, 1.0, 1.0, 0.7))
-	ci.draw_rect(Rect2(1430, CHAO - 10, 354, 12), Color(0.75, 0.97, 1.0, 0.12))
+	# facho do telão na parede
+	ci.draw_colored_polygon(PackedVector2Array([Vector2(569, 138), Vector2(735, 138), Vector2(770, CHAO - 10), Vector2(534, CHAO - 10)]), Color(0.4, 0.55, 1.0, 0.05))
 	# calçada, rua, poças e reflexos
 	Cenarios.calcada_e_rua(ci, LARGURA, CHAO)
-	for r in [[90, Color(1, 0.35, 0.6)], [372, Color(0.35, 1, 0.55)], [690, Color(0.35, 0.75, 1)], [1030, Color(1, 0.65, 0.25)], [1500, Color(0.4, 1, 0.9)]]:
+	for r in [[95, Color(1, 0.35, 0.6)], [346, Color(1, 0.85, 0.4)], [547, Color(0.35, 1, 0.55)], [902, Color(0.35, 0.75, 1)], [1351, Color(1, 0.65, 0.25)], [1957, Color(0.4, 1, 0.9)]]:
 		Cenarios.reflexo(ci, r[0], 70, r[1], CHAO)
-	for p in [[140, 340, 40, Color(1, 0.35, 0.6)], [470, 330, 55, Color(0.4, 0.55, 1)], [760, 350, 35, Color(0.35, 0.75, 1)], [1120, 336, 50, Color(1, 0.65, 0.25)], [1600, 344, 60, Color(0.4, 1, 0.9)]]:
+	for p in [[140, 340, 40, Color(1, 0.35, 0.6)], [650, 330, 55, Color(0.4, 0.55, 1)], [1000, 350, 35, Color(0.35, 0.75, 1)], [1420, 336, 50, Color(1, 0.65, 0.25)], [2030, 344, 60, Color(0.4, 1, 0.9)]]:
 		Cenarios.poca(ci, Vector2(p[0], p[1]), p[2], p[3])
-	for x in [250, 760, 1330, 1700]:
+	for x in POSTES:
 		Cenarios.poste(ci, x, CHAO - 4)

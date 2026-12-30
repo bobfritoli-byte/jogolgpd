@@ -1,0 +1,429 @@
+extends Node
+## Teste de ponta a ponta sem tela: joga o caso inteiro e confere o resultado.
+## godot --headless --path . res://tests/teste.tscn
+
+var falhas := 0
+var _escolha := 0
+var jogo: Node
+var piloto := true
+var pasta_fotos := OS.get_environment("FOTOS")
+
+
+func ok(cond: bool, msg: String) -> void:
+	if cond:
+		print("ok   ", msg)
+	else:
+		falhas += 1
+		print("FALHA ", msg)
+
+
+func _ready() -> void:
+	_rodar.call_deferred()
+
+
+func _process(_d: float) -> void:
+	# Piloto automático dos diálogos: avança falas e escolhe opções em rodízio.
+	if jogo == null or not piloto:
+		return
+	var d = jogo.dialogo
+	if d.visible:
+		if d._esperando_escolha:
+			var n: int = d._opcoes.get_child_count()
+			if n > 0:
+				d._escolheu.emit(_escolha % n)
+				_escolha += 1
+		else:
+			d._fim_digitacao()
+			d._avancar.emit()
+
+
+## Com a variável de ambiente FOTOS (e sem --headless), salva capturas.
+func foto(nome: String, quadros := 40) -> void:
+	if pasta_fotos == "" or DisplayServer.get_name() == "headless":
+		return
+	piloto = false
+	await esperar(quadros)
+	var d = jogo.dialogo
+	if d.visible and d._digitando:
+		d._fim_digitacao()
+	await esperar(2)
+	get_viewport().get_texture().get_image().save_png(pasta_fotos.path_join(nome + ".png"))
+	piloto = true
+
+
+func aguardar(cond: Callable, _maximo := 0) -> void:
+	var limite := Time.get_ticks_msec() + 60000
+	while Time.get_ticks_msec() < limite:
+		if cond.call():
+			return
+		await get_tree().process_frame
+
+
+func esperar(n := 10) -> void:
+	for i in n:
+		await get_tree().process_frame
+
+
+func esperar_cena(nome: String) -> Node:
+	var limite := Time.get_ticks_msec() + 15000
+	while Time.get_ticks_msec() < limite:
+		await get_tree().process_frame
+		if get_tree().current_scene and get_tree().current_scene.name == nome:
+			await esperar(5)
+			return get_tree().current_scene
+	ok(false, "cena %s não carregou" % nome)
+	return null
+
+
+func _rodar() -> void:
+	var vazio := Node.new()
+	get_tree().root.add_child(vazio)
+	get_tree().current_scene = vazio
+	reparent(get_tree().root)
+	jogo = get_tree().root.get_node("Jogo")
+	var com_servidor := OS.get_environment("SERVIDOR") != ""
+	jogo.sair_participante()
+	get_tree().change_scene_to_file("res://cenas/Titulo.tscn")
+	var cad := await esperar_cena("Cadastro")
+	ok(cad != null, "sem cadastro, o título leva ao cadastro")
+	await foto("00_cadastro", 20)
+	ok(cad.validar() != "", "cadastro vazio é recusado")
+	cad.nome.text = "Teste da Silva"
+	cad.origem.text = "Unidade Centro"
+	cad.email.text = "email-ruim"
+	ok(cad.validar().contains("e-mail"), "e-mail inválido é recusado")
+	cad.email.text = "teste@exemplo.com"
+	ok(cad.validar().contains("aviso"), "exige aceite do aviso de privacidade")
+	cad.aceite.button_pressed = true
+	ok(cad.validar() == "", "cadastro completo é aceito")
+	if com_servidor:
+		cad._enviar()
+		await aguardar(func(): return jogo.participante.has("id"), 600)
+		ok(jogo.participante.has("id"), "servidor devolveu id do participante")
+	else:
+		jogo.participante = {"id": "teste", "nome": "Teste da Silva", "origem": "Unidade Centro", "email": "teste@exemplo.com"}
+		jogo.salvar_participante()
+		jogo.ir("res://cenas/Titulo.tscn")
+	var titulo := await esperar_cena("Titulo")
+	ok(titulo != null, "título abre")
+	await foto("01_titulo")
+	titulo._comecar(2)
+
+	var rua := await esperar_cena("Rua")
+	ok(rua != null, "rua abre")
+	await esperar(200)  # intro
+	ok(rua.detetive != null and rua.detetive.spr.sprite_frames.get_frame_count("examinar") == 9, "detetive com 3 animações")
+	rua.detetive.position.x = rua.X_TELAO - 30
+	rua._ler_telao()
+	await foto("02_telao", 90)
+	await aguardar(func(): return jogo.pontos.has("telao") and jogo.pode_agir())
+	ok(jogo.pontos.get("telao", 0) == 5, "telão pontua")
+	_escolha = 2
+	rua.detetive.position.x = rua.X_GOLPISTA - 35
+	rua._falar_golpista()
+	await foto("03_golpista", 30)
+	await aguardar(func(): return jogo.flags.has("golpista") and jogo.pode_agir())
+	await esperar(70)
+	rua.detetive.position.x = rua.X_PORTA - 32
+	await foto("04_clinica_fora", 20)
+	ok(jogo.pontos.get("golpista", 0) == 10, "recusar o golpista pontua")
+	ok(jogo.flags.has("golpista"), "golpista sai de cena")
+	rua._entrar()
+
+	var cli := await esperar_cena("Clinica")
+	ok(cli != null, "clínica abre")
+	cli.detetive.position.x = 300
+	await foto("05_recepcao", 20)
+	await cli._ler_cartaz()
+	ok(jogo.pontos.get("cartaz", 0) == 5, "cartaz pontua")
+	cli._falar_bia()
+	var lupa: Node = null
+	for i in 200000:
+		await get_tree().process_frame
+		lupa = cli.get_node_or_null("Lupa")
+		for c in cli.get_children():
+			if c is Lupa:
+				lupa = c
+		if lupa:
+			break
+	ok(lupa != null, "lupa abre")
+	if lupa == null:
+		print("debug: dialogo visivel=", jogo.dialogo.visible, " bloqueios=", jogo.bloqueios, " ocupado=", cli.detetive.ocupado, " anim=", cli.detetive.spr.animation, " texto=", jogo.dialogo._texto.text)
+		get_tree().quit(1)
+		return
+	lupa._clicou("hora")
+	lupa._clicou("link")
+	lupa._clicou("urgencia")
+	await foto("06_lupa", 10)
+	for id in Lupa.PISTAS:
+		lupa._clicou(id)
+	ok(lupa.achadas.size() == 6 and lupa.erros == 1, "lupa conta pistas e erros")
+	ok(not lupa._bt_fim.disabled, "lupa libera conclusão")
+	lupa._concluir()
+	ok(jogo.pontos.get("lupa", 0) == 57, "lupa pontua 60 - 3")
+	for i in 200000:
+		await get_tree().process_frame
+		if cli.etapa == 1:
+			break
+	ok(cli.etapa == 1, "depois da lupa, falar com Íris")
+
+	_escolha = 0
+	cli.detetive.position.x = 650
+	cli._falar_iris()
+	await esperar(3)
+	await foto("07_iris", 40)
+	for i in 200000:
+		await get_tree().process_frame
+		if jogo.dialogo._esperando_escolha:
+			break
+	await foto("08_quiz", 5)
+	var atue: Node = null
+	for i in 200000:
+		await get_tree().process_frame
+		for c in cli.get_children():
+			if c is AtueRapido:
+				atue = c
+		if atue:
+			break
+	ok(atue != null, "atue rapidamente abre")
+	ok(jogo.pontos.has("quiz"), "quiz registrado: %d" % jogo.pontos.get("quiz", -1))
+	atue._comecar()
+	await esperar(3)
+	var botoes: Array = atue._grade.get_children()
+	ok(botoes.size() == 10, "10 ações na tela")
+	# um erro e depois todas as certas
+	for i in AtueRapido.ACOES.size():
+		if not AtueRapido.ACOES[i][1]:
+			for b in botoes:
+				if b.text == AtueRapido.ACOES[i][0]:
+					atue._escolheu(i, b)
+			break
+	for i in AtueRapido.ACOES.size():
+		if AtueRapido.ACOES[i][1]:
+			for b in botoes:
+				if b.text == AtueRapido.ACOES[i][0]:
+					atue._escolheu(i, b)
+	await foto("09_atue_fim", 10)
+	ok(atue._certas.size() == 6 and atue._erros == 1, "ações certas e erro contados")
+	ok(jogo.pontos.get("acao", 0) >= 55, "ação pontua: %d" % jogo.pontos.get("acao", 0))
+	atue._sair()
+
+	var rel := await esperar_cena("Relatorio")
+	ok(rel != null, "relatório abre")
+	await foto("10_relatorio", 30)
+	ok(jogo.nota() > 0 and jogo.nota() <= 100, "nota: %d" % jogo.nota())
+	ok(jogo.caderno.size() >= 12, "caderno com %d anotações" % jogo.caderno.size())
+	await aguardar(func(): return rel._envio.text != "Enviando o resultado...", 600)
+	if com_servidor:
+		ok(rel._envio.text == "Resultado registrado.", "resultado do caso 2 enviado ao servidor")
+	ok(int(jogo.melhores.get(2, 0)) == jogo.nota(), "melhor nota do caso 2 guardada")
+	await caso3(com_servidor)
+	await roteiros(com_servidor)
+	await telas(com_servidor)
+	print("RESULTADO: %d falha(s)" % falhas)
+	get_tree().quit(1 if falhas > 0 else 0)
+
+
+func achar(pai: Node, tipo) -> Node:
+	for i in 200000:
+		for c in pai.get_children():
+			if is_instance_of(c, tipo):
+				return c
+		await get_tree().process_frame
+	return null
+
+
+func caso3(com_servidor: bool) -> void:
+	jogo.ir("res://cenas/Titulo.tscn")
+	var titulo := await esperar_cena("Titulo")
+	titulo._comecar(3)
+	var ag := await esperar_cena("Agencia")
+	ok(ag != null, "caso 3: escritório do detetive abre")
+	await esperar(120)
+	ag.detetive.position.x = 380
+	await foto("11_agencia", 20)
+	await ag._ouvir_recado()
+	ok(jogo.pontos.get("recado", 0) == 5, "recado pontua")
+	ag._sair()
+
+	var adm := await esperar_cena("Administrativo")
+	ok(adm != null, "administrativo abre")
+	await esperar(120)
+	adm.detetive.position.x = 236
+	await adm._ler_mural()
+	ok(jogo.pontos.get("mural", 0) == 5, "mural pontua")
+	adm.detetive.position.x = 430
+	await foto("12_administrativo", 20)
+	adm._falar_bia()
+	var lig = await achar(adm, Ligacao)
+	ok(lig != null, "ligação ao vivo abre")
+	await esperar(5)
+	await foto("13_ligacao", 10)
+	# primeira rodada errada, as outras certas
+	lig.responder((lig.certa() + 1) % 3)
+	await foto("14_ligacao_erro", 5)
+	for r in 4:
+		lig.continuar()
+		await esperar(2)
+		lig.responder(lig.certa())
+	lig.continuar()
+	ok(lig.acertos == 4, "ligação conta 4 acertos de 5")
+	lig.sair()
+	ok(jogo.pontos.get("ligacao", 0) == 40, "ligação pontua 40")
+
+	var esc = await achar(adm, Lupa)
+	ok(esc != null and esc.modelo == "escuta", "escuta da gravação abre")
+	esc._clicou("marca")
+	esc._clicou("remoto")
+	esc._clicou("codigo")
+	await foto("15_escuta", 10)
+	for id in Lupa.PISTAS_ESCUTA:
+		esc._clicou(id)
+	ok(esc.achadas.size() == 6 and esc.erros == 1, "escuta conta pistas e erros")
+	esc._concluir()
+	ok(jogo.pontos.get("escuta", 0) == 57, "escuta pontua 57")
+	await aguardar(func(): return adm.etapa == 1 and jogo.pode_agir())
+	ok(adm.etapa == 1, "depois da escuta, falar com Íris")
+	adm.detetive.position.x = 826
+	await adm._examinar_pc()
+	_escolha = 0
+	adm.detetive.position.x = 890
+	adm._falar_iris()
+	await aguardar(func(): return jogo.dialogo._esperando_escolha)
+	await foto("16_quiz_iris", 5)
+	await aguardar(func(): return adm.etapa == 2 and jogo.pode_agir())
+	ok(jogo.pontos.has("quiz3"), "quiz da Íris registrado: %d" % jogo.pontos.get("quiz3", -1))
+	adm.detetive.position.x = 1100
+	await foto("17_ti", 20)
+	adm._ir_dpo()
+
+	var sala := await esperar_cena("SalaDPO")
+	ok(sala != null, "sala da encarregada abre")
+	await esperar(30)
+	sala.detetive.position.x = 470
+	await foto("18_sala_dpo", 20)
+	sala._falar_juliana()
+	var plano = await achar(sala, PlanoResposta)
+	ok(plano != null, "plano de resposta abre")
+	await esperar(3)
+	for c in plano._cartas.get_children():
+		if c.get_meta("carta")[0] == "a":
+			plano.escolher("a", c.get_meta("carta")[1], c)
+			break
+	plano.escolher("p", 2, plano.carta_do_passo(2))
+	ok(plano.feitos == 0 and plano.armadilhas == 1 and plano.erros_ordem == 1, "armadilha e ordem errada contadas")
+	for i in PlanoResposta.PASSOS.size():
+		plano.escolher("p", i, plano.carta_do_passo(i))
+	await foto("19_plano", 10)
+	ok(plano.feitos == 6, "plano completo")
+	plano.sair()
+	ok(jogo.pontos.get("plano", 0) == 49, "plano pontua 60 - 3 - 8")
+
+	var rel := await esperar_cena("Relatorio")
+	ok(rel != null, "relatório do caso 3 abre")
+	await foto("20_relatorio3", 30)
+	await aguardar(func(): return rel._envio.text != "Enviando o resultado...", 600)
+	if com_servidor:
+		ok(rel._envio.text == "Resultado registrado.", "resultado do caso 3 enviado ao servidor")
+	ok(jogo.caderno.size() >= 10, "caderno do caso 3 com %d anotações" % jogo.caderno.size())
+	print("nota do caso 3: ", jogo.nota())
+
+
+## Joga sozinho cada caso por roteiro (casos 4 em diante), resolvendo os minijogos
+## com uma escolha errada no começo para conferir que o erro é registrado.
+func roteiros(com_servidor: bool) -> void:
+	var ids: Array = jogo.casos.keys()
+	ids.sort()
+	for c in ids:
+		if not jogo.casos[c].get("roteiro", false):
+			continue
+		jogo.caso = c
+		jogo.reiniciar()
+		jogo.ir(jogo.dados_caso()["inicio"])
+		var inv := await esperar_cena("Investigacao")
+		ok(inv != null, "caso %d: cena abre" % c)
+		if inv == null:
+			continue
+		await aguardar(func(): return jogo.pode_agir())
+		var etapas: Array = inv.d["etapas"]
+		inv.detetive.position.x = float(etapas[0]["x"]) - 60
+		await foto("c%02d_cena" % c, 20)
+		for i in etapas.size():
+			inv.detetive.position.x = float(etapas[i]["x"])
+			_escolha = 1
+			inv._executar(i)
+			var fim := i == etapas.size() - 1
+			var limite := Time.get_ticks_msec() + 60000
+			var fotografado := false
+			while Time.get_ticks_msec() < limite:
+				await get_tree().process_frame
+				if fim and get_tree().current_scene and get_tree().current_scene.name == "Relatorio":
+					break
+				if not fim and inv.etapa > i:
+					break
+				for m in inv.get_children():
+					if m is Lupa and not m.get_meta("feito", false):
+						m.set_meta("feito", true)
+						await esperar(3)
+						m._clicou(m.neutros.keys()[0])
+						for id in m.pistas:
+							m._clicou(id)
+						if not fotografado:
+							fotografado = true
+							await foto("c%02d_lupa" % c, 5)
+						ok(m.achadas.size() == m.pistas.size() and m.erros == 1, "caso %d: lupa com %d pistas" % [c, m.pistas.size()])
+						m._concluir()
+					elif m is Ligacao and not m.get_meta("feito", false):
+						m.set_meta("feito", true)
+						await esperar(5)
+						for r in m.rodadas.size():
+							if r > 0:
+								m.continuar()
+								await esperar(2)
+							m.responder(m.certa() if r > 0 else (m.certa() + 1) % 3)
+							if r == 1 and not fotografado:
+								fotografado = true
+								await foto("c%02d_ligacao" % c, 5)
+						m.continuar()
+						ok(m.acertos == m.rodadas.size() - 1, "caso %d: ligação %d/%d" % [c, m.acertos, m.rodadas.size()])
+						m.sair()
+					elif m is PlanoResposta and not m.get_meta("feito", false):
+						m.set_meta("feito", true)
+						await esperar(3)
+						for i2 in m.passos.size():
+							m.escolher("p", i2, m.carta_do_passo(i2))
+						await foto("c%02d_ordem" % c, 5)
+						ok(m.feitos == m.passos.size(), "caso %d: ordem completa" % c)
+						m.sair()
+			ok(fim or inv.etapa > i, "caso %d: etapa %d concluída" % [c, i + 1])
+		var rel := await esperar_cena("Relatorio")
+		ok(rel != null, "caso %d: relatório abre" % c)
+		if rel == null:
+			continue
+		await foto("c%02d_relatorio" % c, 30)
+		await aguardar(func(): return rel._envio.text != "Enviando o resultado...")
+		if com_servidor:
+			ok(rel._envio.text == "Resultado registrado.", "caso %d: resultado enviado" % c)
+		var erradas: int = jogo.respostas.filter(func(r): return not r["ok"]).size()
+		ok(jogo.respostas.size() >= 6 and erradas >= 1, "caso %d: %d respostas registradas, %d erradas" % [c, jogo.respostas.size(), erradas])
+		for r in jogo.respostas:
+			if not Jogo.TEMAS.has(r["tema"]):
+				ok(false, "caso %d: tema sem nome %s" % [c, r["tema"]])
+		print("caso %d: nota %d, acertos %d%%" % [c, jogo.nota(), jogo.percentual()])
+
+
+func telas(com_servidor: bool) -> void:
+	jogo.ir("res://cenas/Casos.tscn")
+	var casos := await esperar_cena("Casos")
+	ok(casos != null, "tela de casos abre")
+	await foto("21_casos", 20)
+	jogo.ir("res://cenas/Ranking.tscn")
+	var rk := await esperar_cena("Ranking")
+	ok(rk != null, "ranking abre")
+	if com_servidor:
+		await aguardar(func(): return rk._voce.text != "")
+		ok(rk._voce.text.begins_with("Sua posição"), "ranking mostra sua posição: " + rk._voce.text)
+	await foto("22_ranking", 20)
+	jogo.ir("res://cenas/Titulo.tscn")
+	await esperar_cena("Titulo")
+	await foto("23_titulo", 20)
