@@ -169,7 +169,7 @@ func _rodar() -> void:
 	ok(cli.etapa == 1, "depois da lupa, falar com Íris")
 
 	_escolha = 0
-	cli.detetive.position.x = 650
+	cli.detetive.position.x = cli.X_IRIS - 40
 	cli._falar_iris()
 	await esperar(3)
 	await foto("07_iris", 40)

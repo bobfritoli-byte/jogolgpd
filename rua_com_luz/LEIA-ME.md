@@ -27,7 +27,7 @@ Esta pasta não altera o jogo atual: o `.gdignore` faz o Godot ignorá-la.
 - `assets/cenario/rua/`: fachadas e, em `*_luz.png`, só as janelas acesas
 - `tools/preparar_predios.py`: converte as imagens originais para o tamanho do jogo
 - `tools/desenhar_veiculos.py`: desenha a moto e os carros (`carro_*.png`, `moto*.png`)
-- `scripts/Clinica.gd`, `scripts/Npc.gd` e `assets/cenario/clinica/`: recepção nova
+- `scripts/Clinica.gd`, `scripts/Npc.gd` e `assets/cenario/clinica/`: recepção nova, com a salinha de TI e pacientes na espera
 - `tools/preparar_clinica.py`: monta a recepção a partir das imagens originais
 - `tests/teste.gd`: usa as novas posições da rua
 - `build/web/`: versão Web já exportada com as mudanças

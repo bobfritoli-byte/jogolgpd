@@ -2,23 +2,25 @@ extends Cena
 ## Recepção da Clínica Horizonte: o SMS da Bia (lupa), as perguntas da Íris
 ## e a corrida contra o relógio depois da confissão da Bia.
 
-const LARGURA := 800.0
+const LARGURA := 880.0
 const CHAO := 300.0
 const X_CARTAZ := 330.0
-const X_BIA := 478.0
-const X_IRIS := 690.0
+const X_BIA := 466.0
+const X_IRIS := 795.0
+const X_TI := 672.0
 const PASTA := "res://assets/cenario/clinica/"
 const JANELA := Rect2(30, 148, 112, 128)
 ## Móveis: [imagem, x da esquerda, z]. Os personagens ficam nos z 4 e 5.
 const MOVEIS := [
-	["planta", 1, 1], ["bebedouro", 148, 1], ["cadeiras", 268, 1], ["mesinha", 356, 1],
-	["planta", 403, 1], ["totem", 438, 1], ["balcao", 516, 3], ["servidor", 727, 1],
+	["planta", 1, 1], ["bebedouro", 148, 1], ["cadeiras", 266, 1], ["mesinha", 351, 1],
+	["planta", 394, 1], ["totem", 427, 1], ["balcao", 494, 3],
 ]
+## Quem espera atendimento: [imagem, x do meio do assento].
+const PACIENTES := [["paciente_rapaz", 281], ["paciente_senhora", 334]]
 
 var bia: Npc
 var iris: Npc
 var etapa := 0
-var _brilho := Atmosfera.sem_sombra()
 
 
 func _ready() -> void:
@@ -26,24 +28,25 @@ func _ready() -> void:
 	add_child(Desenho.new(_desenhar_janela, 0.0, true))
 	_sala()
 	add_child(Desenho.new(_desenhar_parede))
-	add_child(Desenho.new(_desenhar_servidor, 0.0, true))
+	_sala_ti()
 	var placa := Neon.new("CLÍNICA HORIZONTE", Color(0.4, 1.0, 0.9), 13, false, false)
-	placa.position = Vector2(621 - round(placa.largura() / 2.0), 118)
+	placa.position = Vector2(571 - round(placa.largura() / 2.0), 118)
 	placa.material = Atmosfera.sem_sombra()
 	add_child(placa)
 
 	var clima := Atmosfera.new().montar_interior(Color(0.74, 0.77, 0.83))
 	add_child(clima)
-	for x in [112, 303, 498, 690]:
+	for x in [123, 333, 548, 759]:
 		clima.luz(Vector2(x, 130), Color(0.8, 0.97, 1.0), 170.0, 0.55, 0.0, 0.0)
-	clima.luz(Vector2(112, 26), Color(0.8, 0.97, 1.0), 60.0, 0.0, 0.0, 0.3)
-	clima.luz(Vector2(303, 26), Color(0.8, 0.97, 1.0), 60.0, 0.0, 0.0, 0.3)
+	clima.luz(Vector2(123, 26), Color(0.8, 0.97, 1.0), 60.0, 0.0, 0.0, 0.3)
+	clima.luz(Vector2(333, 26), Color(0.8, 0.97, 1.0), 60.0, 0.0, 0.0, 0.3)
 	# esta lâmpada está com mau contato
-	clima.luz(Vector2(498, 26), Color(0.8, 0.97, 1.0), 60.0, 0.0, 0.35, 0.3)
-	clima.luz(Vector2(690, 26), Color(0.8, 0.97, 1.0), 60.0, 0.0, 0.0, 0.3)
-	clima.luz(Vector2(621, 114), Color(0.4, 1.0, 0.9), 110.0, 0.7, 0.0, 0.22, placa)
+	clima.luz(Vector2(548, 26), Color(0.8, 0.97, 1.0), 60.0, 0.0, 0.35, 0.3)
+	clima.luz(Vector2(759, 26), Color(0.8, 0.97, 1.0), 60.0, 0.0, 0.0, 0.3)
+	clima.luz(Vector2(571, 114), Color(0.4, 1.0, 0.9), 110.0, 0.7, 0.0, 0.22, placa)
 	clima.luz(Vector2(86, 215), Color(0.45, 0.55, 1.0), 90.0, 0.35, 0.25, 0.0)
-	clima.luz(Vector2(747, 250), Color(0.4, 1.0, 0.55), 45.0, 0.35, 0.3, 0.0)
+	clima.luz(Vector2(X_TI + 110, 235), Color(0.45, 0.7, 1.0), 115.0, 0.75, 0.1, 0.0)
+	clima.luz(Vector2(X_TI + 96, 158), Color(0.35, 0.8, 1.0), 60.0, 0.5, 0.0, 0.22)
 
 	bia = Npc.new().configurar("recepcionista", "west")
 	bia.position = Vector2(X_BIA, CHAO)
@@ -51,8 +54,8 @@ func _ready() -> void:
 	bia.alerta = true
 	add_child(bia)
 	iris = Npc.new().configurar("informante", "west")
-	iris.position = Vector2(X_IRIS, CHAO)
-	iris.z_index = 4
+	iris.position = Vector2(X_IRIS, CHAO + 16)  # à frente do vidro, mais perto da tela
+	iris.z_index = 6
 	add_child(iris)
 
 	preparar(LARGURA, 220.0, CHAO)
@@ -181,6 +184,13 @@ func _sala() -> void:
 		if camada == "sala_luz":
 			spr.material = Atmosfera.sem_sombra()
 		add_child(spr)
+	for p in PACIENTES:
+		var gente := Sprite2D.new()
+		gente.texture = load(PASTA + p[0] + ".png")
+		gente.centered = false
+		gente.position = Vector2(p[1] - 30, CHAO + 4 - gente.texture.get_height())
+		gente.z_index = 2
+		add_child(gente)
 	for m in MOVEIS:
 		var tex: Texture2D = load(PASTA + m[0] + ".png")
 		var movel := Node2D.new()
@@ -197,6 +207,77 @@ func _sala() -> void:
 		spr.centered = false
 		spr.position = Vector2(-meia, -tex.get_height())
 		movel.add_child(spr)
+
+
+## Salinha de TI: fundo escuro, servidor e bancada, o vidro por cima e a placa.
+func _sala_ti() -> void:
+	var sala := Node2D.new()
+	sala.position = Vector2(X_TI, CHAO)
+	sala.z_index = 1
+	add_child(sala)
+	sala.add_child(Desenho.new(func(ci):
+		ci.draw_rect(Rect2(3, -121, 186, 120), Color(0.13, 0.17, 0.25))
+		for x in range(24, 189, 24):
+			ci.draw_rect(Rect2(x, -121, 1, 112), Color(0.1, 0.13, 0.2))
+		ci.draw_rect(Rect2(3, -101, 186, 3), Color(0.2, 0.25, 0.34))  # eletrocalha
+		ci.draw_rect(Rect2(90, -112, 3, 14), Color(0.2, 0.4, 0.75))
+		ci.draw_rect(Rect2(95, -112, 2, 14), Color(0.75, 0.6, 0.2))
+		ci.draw_rect(Rect2(3, -9, 186, 9), Color(0.24, 0.29, 0.38))))
+	for m in [["servidor", 73, -3], ["ti_nobreak", 18, -6], ["ti_ar", 131, -92], ["ti_mesa", 127, -5], ["ti_cadeira", 142, -3]]:
+		var spr := Sprite2D.new()
+		spr.texture = load(PASTA + m[0] + ".png")
+		spr.centered = false
+		spr.position = Vector2(m[1], m[2] - spr.texture.get_height())
+		sala.add_child(spr)
+	var brilhos := Desenho.new(_desenhar_brilhos_ti, 0.0, true)
+	brilhos.material = Atmosfera.sem_sombra()
+	sala.add_child(brilhos)
+	var vidro := Sprite2D.new()
+	vidro.texture = load(PASTA + "ti_vidro.png")
+	vidro.centered = false
+	vidro.position = Vector2(0, 1 - vidro.texture.get_height())
+	sala.add_child(vidro)
+	var frente := Desenho.new(_desenhar_placa_ti)
+	frente.material = Atmosfera.sem_sombra()
+	sala.add_child(frente)
+
+
+## Telas e luzinhas do servidor (atrás do vidro) e o reflexo do vidro.
+func _desenhar_brilhos_ti(ci: CanvasItem) -> void:
+	var t := Time.get_ticks_msec() / 250
+	for i in 11:
+		var a := 1.0 if (t + i * 3) % 5 != 0 else 0.15
+		ci.draw_rect(Rect2(102, -106 + i * 9, 1, 1), Color(0.35, 1.0, 0.5, a))
+		ci.draw_rect(Rect2(104, -106 + i * 9, 1, 1), Color(1.0, 0.7, 0.2, 1.1 - a))
+	for tela in [Rect2(133, -49, 20, 13), Rect2(158, -49, 20, 13)]:
+		ci.draw_rect(tela, Color(0.08, 0.2, 0.32))
+		for k in 5:
+			var w := 5 + (k * 7 + int(tela.position.x)) % 11
+			ci.draw_rect(Rect2(tela.position + Vector2(2, 1 + k * 2.4), Vector2(w, 1)), Color(0.45, 0.95, 0.8, 0.85) if k % 3 else Color(1.0, 0.75, 0.35, 0.9))
+	ci.draw_rect(Rect2(34, -17, 4, 2), Color(0.4, 1.0, 0.5))
+	for v in [[66, 121, -117, -10], [127, 180, -117, -10], [12, 47, -89, -7]]:
+		var x0: float = v[0]
+		var x1: float = v[1]
+		var alt: float = v[3] - v[2]
+		ci.draw_rect(Rect2(x0, v[2], x1 - x0, alt), Color(0.5, 0.75, 1.0, 0.05))
+		for f in [[0.45, 9.0], [0.78, 4.0]]:
+			var c: float = lerpf(x0, x1, f[0])
+			var pts := PackedVector2Array()
+			for p in [Vector2(c, v[2]), Vector2(c + f[1], v[2]), Vector2(c + f[1] - alt * 0.3, v[3]), Vector2(c - alt * 0.3, v[3])]:
+				pts.append(Vector2(clampf(p.x, x0, x1), p.y))
+			ci.draw_colored_polygon(pts, Color(0.8, 0.92, 1.0, 0.07))
+
+
+func _desenhar_placa_ti(ci: CanvasItem) -> void:
+	var r := Rect2(73, -157, 46, 24)
+	ci.draw_rect(r, Color(0.04, 0.09, 0.14))
+	ci.draw_rect(r, Color(0.35, 0.8, 1.0, 0.9), false, 1.0)
+	var f := ThemeDB.fallback_font
+	var w := f.get_string_size("TI", HORIZONTAL_ALIGNMENT_LEFT, -1, 17).x
+	ci.draw_string(f, Vector2(96 - w / 2.0, -139), "TI", HORIZONTAL_ALIGNMENT_LEFT, -1, 17, Color(0.75, 0.95, 1.0))
+	ci.draw_rect(Rect2(83, -133, 2, 3), Color(0.15, 0.2, 0.28))
+	ci.draw_rect(Rect2(107, -133, 2, 3), Color(0.15, 0.2, 0.28))
+	ci.draw_rect(Rect2(57, -49, 2, 1), Color(1.0, 0.25, 0.2))  # leitor de crachá travado
 
 
 func _desenhar_parede(ci: CanvasItem) -> void:
@@ -222,8 +303,8 @@ func _desenhar_parede(ci: CanvasItem) -> void:
 	ci.draw_line(Vector2(420, 84), Vector2(420, 74), Color(0.1, 0.1, 0.12), 2.0)
 	ci.draw_line(Vector2(420, 84), Vector2(416, 76), Color(0.1, 0.1, 0.12), 1.0)
 	# placa atrás do balcão
-	ci.draw_rect(Rect2(526, 96, 190, 32), Color(0.06, 0.1, 0.11))
-	ci.draw_rect(Rect2(526, 96, 190, 32), Color(0.4, 1.0, 0.9, 0.5), false, 1.0)
+	ci.draw_rect(Rect2(476, 96, 190, 32), Color(0.06, 0.1, 0.11))
+	ci.draw_rect(Rect2(476, 96, 190, 32), Color(0.4, 1.0, 0.9, 0.5), false, 1.0)
 
 
 func _desenhar_janela(ci: CanvasItem) -> void:
@@ -247,15 +328,3 @@ func _desenhar_janela(ci: CanvasItem) -> void:
 		var gx := r.position.x + fmod(i * 23.7 - t * 40.0 + 500.0, r.size.x)
 		var gy := r.position.y + fmod(i * 53.7 + t * 260.0, r.size.y - 8)
 		ci.draw_line(Vector2(gx, gy), Vector2(gx + 1, gy + 7), Color(0.6, 0.75, 0.95, 0.4), 1.0)
-
-
-## Luzinhas do servidor, por cima da imagem dele.
-func _desenhar_servidor(ci: CanvasItem) -> void:
-	ci.z_index = 1
-	ci.material = _brilho
-	var t := Time.get_ticks_msec() / 250
-	for i in 11:
-		var y := CHAO - 104 + i * 9
-		var a := 1.0 if (t + i * 3) % 5 != 0 else 0.15
-		ci.draw_rect(Rect2(756, y, 1, 1), Color(0.35, 1.0, 0.5, a))
-		ci.draw_rect(Rect2(758, y, 1, 1), Color(1.0, 0.7, 0.2, 1.1 - a))
