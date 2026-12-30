@@ -80,6 +80,19 @@ func _ready() -> void:
 	estado.add_theme_color_override("font_color", Color(1, 0.7, 0.55))
 	v.add_child(estado)
 
+	# quem só quer experimentar joga a perseguição sem informar nada
+	var livre := Button.new()
+	livre.text = "Só quero jogar a perseguição\n(sem cadastro)"
+	livre.position = Vector2(56, 206)
+	livre.visible = false
+	livre.add_theme_font_size_override("font_size", 12)
+	Abertura.destacar(livre)
+	livre.pressed.connect(func():
+		Jogo.som("blip")
+		Jogo.ir("res://cenas/Perseguicao.tscn"))
+	ui.add_child(livre)
+	fundo.pronto.connect(func(): livre.visible = true)
+
 	for c in [nome, origem, email]:
 		c.text_submitted.connect(func(_t): _proximo(c))
 

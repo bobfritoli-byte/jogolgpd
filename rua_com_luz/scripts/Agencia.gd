@@ -13,28 +13,11 @@ var _ouviu := false
 
 func _ready() -> void:
 	Jogo.ambiente(-12.0)
-	add_child(Desenho.new(func(ci): Interior.chuva_de_dia(ci, Rect2(50, 162, 116, 108), 7), 0.0, true))
-	Interior.sala(self, "escritorio")
-	Interior.movel(self, "escritorio/tapete", 300, 338, 0)
-	Interior.movel(self, "escritorio/quadro", 538, 116, 1, true)
-	Interior.movel(self, "escritorio/cabide", 186, CHAO + 1)
-	Interior.movel(self, "escritorio/poltrona", 240, CHAO + 1)
-	Interior.movel(self, "escritorio/arquivo", 462, CHAO + 1)
-	Interior.movel(self, "escritorio/estante", 562, CHAO + 1)
-	Interior.movel(self, "escritorio/mesa", X_TELEFONE - 47, CHAO + 2, 3)
+	Interior.escritorio(self, X_TELEFONE)
 	var luzes := Desenho.new(_desenhar_luzes, 0.0, true)
 	luzes.z_index = 3
 	luzes.material = Atmosfera.sem_sombra()
 	add_child(luzes)
-
-	var clima := Atmosfera.new().montar_interior(Color(0.72, 0.68, 0.7))
-	add_child(clima)
-	# dia cinzento pela janela, luminária verde na mesa e uma lâmpada fraca no teto
-	clima.luz(Vector2(108, 215), Color(0.7, 0.82, 1.0), 170.0, 0.9, 0.0, 0.1)
-	clima.luz(Vector2(200, 320), Color(0.65, 0.78, 1.0), 120.0, 0.35, 0.0, 0.0)
-	clima.luz(Vector2(X_TELEFONE - 26, 240), Color(1.0, 0.82, 0.45), 115.0, 1.1, 0.06, 0.2)
-	clima.luz(Vector2(590, 120), Color(1.0, 0.8, 0.5), 150.0, 0.7, 0.0, 0.0)
-	clima.luz(Vector2(704, 236), Color(0.85, 0.9, 0.8), 60.0, 0.6, 0.0, 0.12)
 
 	preparar(LARGURA, 250.0, CHAO)
 	adicionar(X_TELEFONE, 45.0, "Ouvir o recado", _ouvir_recado, func(): return not _ouviu)

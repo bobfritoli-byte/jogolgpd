@@ -42,6 +42,7 @@ func _ready() -> void:
 	jogar.pressed.connect(_ir_casos)
 	menu.add_child(jogar)
 	var opcoes := [
+		["Perseguição: a fuga do vazador", _perseguir],
 		["Ranking dos detetives", _ir_ranking],
 		["Como jogar", _como_jogar],
 		["Sobre o jogo", _sobre],
@@ -86,6 +87,11 @@ func _comecar(caso := 2) -> void:
 	Jogo.caso = caso
 	Jogo.reiniciar()
 	Jogo.ir(Jogo.dados_caso()["inicio"])
+
+
+func _perseguir() -> void:
+	Jogo.som("blip")
+	Jogo.ir("res://cenas/Perseguicao.tscn")
 
 
 func _ir_casos() -> void:

@@ -158,3 +158,27 @@ static func _placa_ti(ci: CanvasItem) -> void:
 	ci.draw_rect(Rect2(83, -133, 2, 3), Color(0.15, 0.2, 0.28))
 	ci.draw_rect(Rect2(107, -133, 2, 3), Color(0.15, 0.2, 0.28))
 	ci.draw_rect(Rect2(57, -49, 2, 1), Color(1.0, 0.25, 0.2))  # leitor de crachá travado
+
+
+## Escritório do detetive: usado no Caso 3 e no boletim da perseguição.
+static func escritorio(pai: Node, x_mesa: float, noite := false) -> void:
+	var janela := Desenho.new(func(ci): chuva_de_dia(ci, Rect2(50, 162, 116, 108), 7), 0.0, true)
+	if noite:
+		janela.modulate = Color(0.3, 0.32, 0.55)
+	pai.add_child(janela)
+	sala(pai, "escritorio")
+	movel(pai, "escritorio/tapete", 300, 338, 0)
+	movel(pai, "escritorio/quadro", 538, 116, 1, true)
+	movel(pai, "escritorio/cabide", 186, 300 + 1)
+	movel(pai, "escritorio/poltrona", 240, 300 + 1)
+	movel(pai, "escritorio/arquivo", 462, 300 + 1)
+	movel(pai, "escritorio/estante", 562, 300 + 1)
+	movel(pai, "escritorio/mesa", x_mesa - 47, 300 + 2, 3)
+	var clima := Atmosfera.new().montar_interior(Color(0.5, 0.48, 0.6) if noite else Color(0.72, 0.68, 0.7))
+	pai.add_child(clima)
+	# claridade cinzenta pela janela, luminária verde na mesa e uma lâmpada fraca no teto
+	clima.luz(Vector2(108, 215), Color(0.7, 0.82, 1.0), 170.0, 0.3 if noite else 0.9, 0.0, 0.0 if noite else 0.1)
+	clima.luz(Vector2(200, 320), Color(0.65, 0.78, 1.0), 120.0, 0.15 if noite else 0.35, 0.0, 0.0)
+	clima.luz(Vector2(x_mesa - 26, 240), Color(1.0, 0.82, 0.45), 115.0, 1.1, 0.06, 0.2)
+	clima.luz(Vector2(590, 120), Color(1.0, 0.8, 0.5), 150.0, 0.7, 0.0, 0.0)
+	clima.luz(Vector2(704, 236), Color(0.85, 0.9, 0.8), 60.0, 0.6, 0.0, 0.12)

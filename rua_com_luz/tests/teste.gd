@@ -221,6 +221,7 @@ func _rodar() -> void:
 	await caso3(com_servidor)
 	await roteiros(com_servidor)
 	await telas(com_servidor)
+	await perseguicao()
 	print("RESULTADO: %d falha(s)" % falhas)
 	get_tree().quit(1 if falhas > 0 else 0)
 
@@ -428,3 +429,83 @@ func telas(com_servidor: bool) -> void:
 	jogo.ir("res://cenas/Titulo.tscn")
 	await esperar_cena("Titulo")
 	await foto("23_titulo", 20)
+
+
+## Piloto da perseguição: desvia, salta e, se "atras", cola no vazador.
+static func pilotar(p: Perseguicao, atras: bool) -> float:
+	var risco := func(f: int) -> float:
+		var pior := 9.0
+		for o in p.obstaculos:
+			if o["faixa"] == f and o["x"] > p.x - 100.0:
+				pior = minf(pior, maxf(0.0, p._chegada(o["x"] - o["meia"], o["v"])))
+		return pior
+	if absf(p.y_pista - p.FAIXAS[p.faixa]) < 2.0 and p.salto < 0.0:
+		var melhor := p.faixa
+		var nota := -1.0
+		for f in 3:
+			var n: float = minf(risco.call(f), 1.6) * 10.0 - absi(f - p.faixa)
+			if atras and f == p.v_faixa:
+				n += 4.0
+			if absi(f - p.faixa) == 2 and risco.call(1) < 0.7:
+				n -= 9.0
+			if n > nota:
+				nota = n
+				melhor = f
+		if melhor != p.faixa:
+			p.mudar_faixa(signi(melhor - p.faixa))
+		elif risco.call(p.faixa) < 0.28:
+			p.saltar()
+	return 1.0 if atras and p.dist > 170.0 else 0.0
+
+
+## Abre a cena e espera a nova, mesmo que a atual tenha o mesmo nome.
+func abrir_nova(nome: String) -> Node:
+	var antes := get_tree().current_scene.get_instance_id()
+	jogo.ir("res://cenas/%s.tscn" % nome)
+	await aguardar(func(): return get_tree().current_scene != null and get_tree().current_scene.get_instance_id() != antes)
+	return await esperar_cena(nome)
+
+
+func perseguicao() -> void:
+	var completas := 0
+	for rodada in 6:
+		seed(100 + rodada)
+		var p: Perseguicao = await abrir_nova("Perseguicao")
+		if p == null:
+			return
+		p.set_process(false)
+		p.comecar()
+		var boa := rodada < 5  # na última, ninguém pilota
+		if rodada == 0:  # dois dedos ao mesmo tempo: acelera e troca de faixa
+			p._toque = true
+			for d in [[0, "ACELERAR"], [1, "SOBE"]]:
+				var ev := InputEventScreenTouch.new()
+				ev.index = d[0]
+				ev.pressed = true
+				ev.position = p._botoes()[d[1]].get_center()
+				p._unhandled_input(ev)
+			ok(p._eixo() == 1.0 and p.faixa == 0, "botões de toque aceleram e trocam de faixa juntos")
+			p._dedos.clear()
+		for i in 60 * 80:
+			if not p.correndo:
+				break
+			p.passo(1.0 / 60.0, pilotar(p, true) if boa else 0.0)
+		ok(p.acabou, "perseguição %d termina (%.0f s, %d letras, %d de %d fichas, %d batidas)" % [rodada + 1, p.t, p.lidas, p.pegas, p.caidas, p.batidas])
+		if p.lidas == 7:
+			completas += 1
+		await aguardar(func(): return p._painel != null)
+	ok(completas >= 3, "dá para anotar a placa inteira (%d de 5)" % completas)
+	for lidas in [7, 3, 0]:
+		Perseguicao.resultado = {"placa": "ACEH2K3", "lidas": lidas, "pegas": 10, "caidas": 30}
+		var b := await abrir_nova("Boletim")
+		await aguardar(func(): return jogo.pode_agir() and jogo.caderno.size() > 0)
+		await esperar(60)
+		b.abrir()
+		await aguardar(func(): return b._camada != null)
+		for c in b.campos:
+			ok(c["o"].size() == 3 and c["o"][0] != c["o"][1] and c["o"][1] != c["o"][2] and c["o"][0] == c["c"], "B.O. com %d letras: campo %s" % [lidas, c["nome"]])
+			b.responder(c["o"][1])
+			ok(b._retorno.text == c["fb"][1], "erro explicado")
+			b.responder(c["c"])
+			b.continuar()
+		ok(b.pronto and b.de_primeira == 0, "B.O. registrado")

@@ -16,11 +16,11 @@ diretoria com o diretor falso na TV. Veja `caso_11.mp4`, `caso_7.mp4`,
 Esta pasta não altera o jogo atual: o `.gdignore` faz o Godot ignorá-la.
 
 ## Como testar
-1. Copie `assets/`, `casos/`, `scripts/`, `tests/`, `tools/` e `build/` daqui para a raiz do repositório, aceitando substituir.
+1. Copie `assets/`, `casos/`, `cenas/`, `scripts/`, `tests/`, `tools/` e `build/` daqui para a raiz do repositório, aceitando substituir.
 2. Abra o projeto no Godot 4.3 e aperte F5.
 3. Para desfazer, se ainda não fez commit depois de copiar (descarta tudo o
    que não estiver em commit nessas pastas): `git checkout -- assets casos scripts tests tools build`
-   e depois `git clean -fd assets scripts tools`.
+   e depois `git clean -fd assets cenas scripts tools`.
 
 ## O que muda
 - `scripts/Atmosfera.gd` (novo): luzes, reflexo, névoa, bordas escuras e relâmpago
@@ -33,6 +33,7 @@ Esta pasta não altera o jogo atual: o `.gdignore` faz o Godot ignorá-la.
 - `tools/desenhar_veiculos.py`: desenha a moto e os carros (`carro_*.png`, `moto*.png`)
 - `scripts/Abertura.gd` (novo), `scripts/Cadastro.gd` e `scripts/Titulo.gd`: abertura
 - `scripts/Quarteirao.gd`, `Farmacia.gd` e `Veiculos.gd` (novos), `Investigacao.gd` e `casos/caso07.gd`: Caso 7
+- `cenas/` (nova pasta para copiar também), `scripts/Perseguicao.gd` e `scripts/Boletim.gd` (novos): a perseguição de moto e o boletim de ocorrência. Veja `perseguicao.mp4`
 - `scripts/Diretoria.gd` (novo) e `casos/caso11.gd`: Caso 11
 - `scripts/Interior.gd` (novo), `Agencia.gd`, `Administrativo.gd` e `SalaDPO.gd`: Caso 3
 - `scripts/Clinica.gd`, `scripts/Npc.gd` e `assets/cenario/clinica/`: recepção nova, com a salinha de TI e pacientes na espera
@@ -41,4 +42,4 @@ Esta pasta não altera o jogo atual: o `.gdignore` faz o Godot ignorá-la.
 - `build/web/`: versão Web já exportada com as mudanças
 
 ## Falta testar
-Desempenho em celular e volume dos passos.
+Desempenho em celular, volume dos passos e dificuldade da perseguição com jogadores de verdade.

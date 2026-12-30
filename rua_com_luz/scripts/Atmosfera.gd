@@ -28,7 +28,7 @@ void fragment() {
 	vec2 uv = vec2(SCREEN_UV.x + (onda + chuvisco * 5.0) / 640.0, (topo - 1.0 - p.y * alcance) / 360.0);
 	vec3 reflexo = texture(tela, uv).rgb;
 	float molhado = smoothstep(0.38, 0.62, texture(ruido, vec2(p.x / 420.0, p.y / 110.0)).r);
-	float some = 1.0 - p.y / 60.0;
+	float some = max(0.0, 1.0 - p.y / 60.0);
 	float a = forca * mix(0.6, 1.0, molhado) * some;
 	COLOR = vec4(texture(tela, SCREEN_UV).rgb * (1.0 - a * 0.6) + reflexo * a, 1.0);
 }
