@@ -22,16 +22,33 @@ const ARQ := "user://perseguicao.cfg"
 ## Brasil: assim a placa do jogo nunca é a de uma pessoa de verdade.
 const LETRAS := "ACEHJKLMNPRTUVXY"
 const NUMEROS := "2345679"
-## [imagem, sobra à esquerda, letreiro, cor, tamanho, x e y do letreiro]
+## [imagem, sobra à esquerda] e, nas lojas, [letreiro, cor, tamanho, x e y]
 const PREDIOS := [
 	["clinica", 4, "CLÍNICA HORIZONTE", Color(0.4, 1.0, 0.9), 14, 175, 222],
 	["celular", 10, "CONSERTO DE CELULAR", Color(0.35, 0.75, 1.0), 10, 135, 215],
-	["bar", 4, "BAR NOIR", Color(1.0, 0.65, 0.25), 14, 122, 217],
+	["tijolo", 4],
 	["ramen", 3, "RAMEN 24H", Color(1.0, 0.35, 0.6), 14, 130, 211],
+	["sobrados", 1],
+	["bar", 4, "BAR NOIR", Color(1.0, 0.65, 0.25), 14, 122, 217],
+	["condominio", 0],
 	["mercearia", 7, "MERCEARIA", Color(1.0, 0.85, 0.4), 12, 120, 196],
+	["cortico", 5],
 	["farmacia", 10, "FARMÁCIA", Color(0.35, 1.0, 0.55), 14, 138, 217],
+	["popular", 4],
 	["cambio", 10, "CÂMBIO", Color(0.95, 0.9, 0.35), 11, 129, 216],
 ]
+
+## Resmungos do detetive. Curtos, para dar tempo de ler sem bater.
+const RESMUNGOS := {
+	"inicio": ["Eu só queria um café quente...", "Na minha idade, correndo de moto na chuva.", "Era para ser uma noite tranquila."],
+	"batida": ["Ai, minhas costas!", "Tirou a carteira onde, hein?", "Essa lataria sou eu que pago!", "Olha a seta! Ninguém usa seta!"],
+	"salto": ["Meu joelho não gostou disso.", "Cadê o imposto dessa rua?", "Buraco novo. Que surpresa."],
+	"ficha": ["Prontuário não é panfleto!", "Isso é dado sensível, seu animal!", "Volta aqui, papelada!", "Recolhendo papel. Que glamour."],
+	"letra": ["Cadê meus óculos...", "Letra miúda dos infernos.", "Devagar, que estou anotando!", "Isso é um X ou um V?"],
+	"placa": ["Peguei você, espertinho!", "Anotado. Agora sorria pra polícia."],
+	"longe": ["Ei! Isso não é corrida!", "Não me faça acelerar...", "Volta aqui, moleque!"],
+	"tempo": ["Chuva. Claro que tinha que chover.", "O cachecol encharcou. Ótimo.", "Eu podia estar no Bar Noir.", "Ninguém mais tranca gaveta nessa cidade?", "Bom mesmo era arquivo com cadeado.", "Depois dizem que LGPD é frescura."],
+}
 
 ## Resultado da última perseguição, lido pelo boletim.
 static var resultado := {}
@@ -77,6 +94,10 @@ var _tremor := 0.0
 var _gotas: Array = []
 var _avisos: Array = []
 var _painel: PanelContainer
+var fala := ""
+var _fala_t := 0.0
+var _quieto := 0.0
+var _sacos := {}
 var _sair: Button
 
 
@@ -86,8 +107,8 @@ func _ready() -> void:
 	_toque = DisplayServer.is_touchscreen_available()
 	placa = sortear_placa()
 	_montar_rua()
-	_det = _moto("moto_detetive")
-	_vaz = _moto("moto_vazador")
+	_det = _moto("moto_detetive", 32, -42)
+	_vaz = _moto("moto_vazador", 35, -38)
 	var rasto := Desenho.new(_desenhar_soltos, 0.0, true)
 	rasto.z_index = 12
 	add_child(rasto)
@@ -149,11 +170,12 @@ func _montar_rua() -> void:
 			if luz != "":
 				spr.material = Atmosfera.sem_sombra()
 			add_child(spr)
-		var n := Neon.new(p[2], p[3], p[4], true, false)
-		n.position = Vector2(px + p[5] - round(n.largura() / 2.0), p[6] + CHAO - 306.0)
-		n.z_index = 1
-		n.material = Atmosfera.sem_sombra()
-		add_child(n)
+		if p.size() > 2:
+			var n := Neon.new(p[2], p[3], p[4], true, false)
+			n.position = Vector2(px + p[5] - round(n.largura() / 2.0), p[6] + CHAO - 306.0)
+			n.z_index = 1
+			n.material = Atmosfera.sem_sombra()
+			add_child(n)
 		px += tex.get_width() - p[1] * 2
 		i += 1
 		if i % 3 == 0:
@@ -180,9 +202,9 @@ func _trecho(ci: CanvasItem) -> void:
 	Cenarios.poste(ci, 330, CHAO - 4)
 
 
-func _moto(nome: String) -> Node2D:
+func _moto(nome: String, farol_x: float, farol_y: float) -> Node2D:
 	var v := Veiculos.novo(self, nome, 8)
-	Veiculos.farois(v, 32, -42)
+	Veiculos.farois(v, farol_x, farol_y)
 	return v
 
 
@@ -271,6 +293,7 @@ func comecar() -> void:
 	_motor.play()
 	_musica.play()
 	correndo = true
+	resmungar("inicio", 1.0, true)
 
 
 func _voltar() -> void:
@@ -343,6 +366,46 @@ func placa_lida() -> String:
 	return placa.left(lidas) + "?".repeat(placa.length() - lidas)
 
 
+# ---------------------------------------------------------------- resmungos
+
+## O detetive reclama. Só fala se já se calou há um tempo, a não ser que seja
+## "urgente"; "chance" evita que ele comente tudo. Não repete até usar todas.
+func resmungar(motivo: String, chance := 1.0, urgente := false) -> void:
+	if not urgente and (_quieto > 0.0 or randf() > chance):
+		return
+	if not _sacos.has(motivo) or _sacos[motivo].is_empty():
+		_sacos[motivo] = RESMUNGOS[motivo].duplicate()
+		_sacos[motivo].shuffle()
+	fala = _sacos[motivo].pop_back()
+	_fala_t = 1.6 + fala.length() * 0.045
+	_quieto = _fala_t + 2.5
+	Jogo.som("tecla", -4.0)
+
+
+func _resmungos(dt: float) -> void:
+	_fala_t -= dt
+	_quieto -= dt
+	if dist > 470.0:
+		resmungar("longe", 0.02)
+	elif _quieto < -4.0:
+		resmungar("tempo")
+
+
+func _desenhar_fala(ci: CanvasItem) -> void:
+	if _fala_t <= 0.0 or fala == "":
+		return
+	var f := ThemeDB.fallback_font
+	var w := f.get_string_size(fala, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x + 16.0
+	var topo := Vector2(X_TELA + 6.0, y_pista - 80.0 - altura())
+	var r := Rect2(maxf(8.0, topo.x - 40.0), topo.y - 30.0, w, 21)
+	var a := clampf(_fala_t * 4.0, 0.0, 1.0)
+	var papel := Color(0.97, 0.96, 0.9, a)
+	ci.draw_rect(r.grow(1), Color(0.07, 0.07, 0.13, a))
+	ci.draw_rect(r, papel)
+	ci.draw_colored_polygon(PackedVector2Array([Vector2(topo.x - 4, r.end.y - 1), Vector2(topo.x + 6, r.end.y - 1), Vector2(topo.x - 2, r.end.y + 7)]), papel)
+	ci.draw_string(f, r.position + Vector2(8, 15), fala, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(0.1, 0.1, 0.17, a))
+
+
 # ---------------------------------------------------------------- comandos
 
 func mudar_faixa(d: int) -> void:
@@ -355,6 +418,7 @@ func saltar() -> void:
 	if correndo and salto < 0.0:
 		salto = 0.0
 		Jogo.som("passo_molhado", -6.0)
+		resmungar("salto", 0.5)
 
 
 func _unhandled_input(ev: InputEvent) -> void:
@@ -429,6 +493,7 @@ func passo(dt: float, eixo: float) -> void:
 	_mover_obstaculos(dt)
 	_mover_fichas(dt)
 	_ler_placa(dt)
+	_resmungos(dt)
 	if t >= DURACAO:
 		_terminar(false)
 	elif dist > DIST_PERDEU:
@@ -518,6 +583,7 @@ func _bater() -> void:
 	vel *= 0.45
 	_tremor = 4.0
 	leitura = 0.0
+	resmungar("batida", 1.0, true)
 	Jogo.som("erro", -2.0)
 	Jogo.som("porta", 0.0)
 	var perdeu := mini(2, pegas)
@@ -541,6 +607,7 @@ func _mover_fichas(dt: float) -> void:
 			f["pega"] = true
 			pegas += 1
 			Jogo.som("acerto", -9.0)
+			resmungar("ficha", 0.2)
 			for i in 5:
 				_gotas.append([f["x"], f["y"] - h, randf_range(20, 200), randf_range(-90, 10), 0.0, Color(0.7, 1.0, 0.9)])
 	fichas = fichas.filter(func(f): return not f.get("pega", false) and f["x"] > x - 200.0)
@@ -559,8 +626,11 @@ func _ler_placa(dt: float) -> void:
 		leitura = 0.0
 		lidas += 1
 		Jogo.som("anotar", -4.0)
+		if lidas in [2, 5]:
+			resmungar("letra")
 		if lidas == placa.length():
 			Jogo.som("vitoria", -4.0)
+			resmungar("placa", 1.0, true)
 			_avisar("PLACA ANOTADA!  Agora, as fichas", Color(1.0, 0.88, 0.4))
 
 
@@ -575,7 +645,7 @@ func _posicionar() -> void:
 		no.position = Vector2(d[1], d[2])
 		no.z_index = 7 + int(d[3])
 		var spr: Sprite2D = no.get_node("Imagem")
-		spr.position.y = round(-84.0 - float(d[4]) + (ginga if correndo else 0.0))
+		spr.position.y = round(-spr.texture.get_height() - float(d[4]) + (ginga if correndo else 0.0))
 	_det.get_node("Imagem").rotation = -0.16 * cos(PI * salto) if salto >= 0.0 else 0.0
 	_det.modulate.a = 1.0 if invencivel <= 0.0 or acabou else 0.6 + 0.25 * sin(invencivel * 9.0)
 	for o in obstaculos:
@@ -636,11 +706,11 @@ func _desenhar_soltos(ci: CanvasItem) -> void:
 			for i in 3:
 				ci.draw_rect(Rect2(c + Vector2(-larg / 2 + 1, i * 3), Vector2(larg - 3, 1)), Color(0.5, 0.55, 0.65))
 	if lendo():
-		var alvo := Vector2(x + dist - 41, v_y - 24)
+		var alvo := Vector2(x + dist - 47, v_y - 29)
 		ci.draw_arc(alvo, 14, 0, TAU, 24, Color(1.0, 0.85, 0.4), 2.0)
 		ci.draw_arc(alvo, 18, -PI / 2, -PI / 2 + TAU * leitura / TEMPO_LETRA, 24, Color(0.5, 1.0, 0.8), 2.0)
-	ci.draw_rect(Rect2(x + dist - 47, v_y - 27, 9, 6), Color(0.95, 0.95, 0.92))
-	ci.draw_rect(Rect2(x + dist - 47, v_y - 27, 9, 2), Color(0.2, 0.35, 0.8))
+	ci.draw_rect(Rect2(x + dist - 52, v_y - 33, 7, 8), Color(0.95, 0.95, 0.92))
+	ci.draw_rect(Rect2(x + dist - 52, v_y - 33, 7, 2), Color(0.2, 0.35, 0.8))
 
 
 func _texto(ci: CanvasItem, p: Vector2, s: String, tam: int, cor: Color, larg := -1.0, onde := HORIZONTAL_ALIGNMENT_LEFT) -> void:
@@ -685,6 +755,7 @@ func _desenhar_hud(ci: CanvasItem) -> void:
 	if dist > 490.0:  # saiu da tela: seta na faixa dele
 		var y := v_y - 30
 		ci.draw_colored_polygon(PackedVector2Array([Vector2(612, y - 9), Vector2(630, y), Vector2(612, y + 9)]), Color(1.0, 0.4, 0.45))
+	_desenhar_fala(ci)
 	for a in _avisos:
 		_texto(ci, Vector2(0, 110 - a[2] * 8.0), a[0], 18, Color(a[1], 1.0 - maxf(0.0, a[2] - 1.1) * 2.0), 640, HORIZONTAL_ALIGNMENT_CENTER)
 	if _toque:

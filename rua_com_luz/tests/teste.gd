@@ -468,6 +468,9 @@ func abrir_nova(nome: String) -> Node:
 
 func perseguicao() -> void:
 	var completas := 0
+	for motivo in Perseguicao.RESMUNGOS:
+		for f in Perseguicao.RESMUNGOS[motivo]:
+			ok(ThemeDB.fallback_font.get_string_size(f, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x < 330.0, "resmungo cabe no balão: " + f)
 	for rodada in 6:
 		seed(100 + rodada)
 		var p: Perseguicao = await abrir_nova("Perseguicao")
@@ -491,6 +494,7 @@ func perseguicao() -> void:
 				break
 			p.passo(1.0 / 60.0, pilotar(p, true) if boa else 0.0)
 		ok(p.acabou, "perseguição %d termina (%.0f s, %d letras, %d de %d fichas, %d batidas)" % [rodada + 1, p.t, p.lidas, p.pegas, p.caidas, p.batidas])
+		ok(p._sacos.has("inicio") and p._sacos.has("batida"), "o detetive resmunga (%d motivos)" % p._sacos.size())
 		if p.lidas == 7:
 			completas += 1
 		await aguardar(func(): return p._painel != null)

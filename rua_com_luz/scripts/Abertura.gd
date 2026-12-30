@@ -41,7 +41,7 @@ func _ready() -> void:
 
 	camera = Camera2D.new()
 	camera.limit_left = 0
-	camera.limit_right = 2355
+	camera.limit_right = 2645
 	camera.limit_top = 0
 	camera.limit_bottom = 360
 	camera.position = Vector2(X_REPOUSO, 180)
@@ -132,7 +132,7 @@ func _acender(direto := false) -> void:
 
 func _passear() -> void:
 	_passeando = true
-	camera.position.x = 2035.0
+	camera.position.x = 2325.0
 	_tw = create_tween()
 	_tw.tween_property(_legenda, "modulate:a", 1.0, 0.8).set_delay(0.5)
 	_tw.parallel().tween_property(camera, "position:x", X_REPOUSO, 8.5).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)

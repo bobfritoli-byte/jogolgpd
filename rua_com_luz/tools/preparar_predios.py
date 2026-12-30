@@ -28,6 +28,13 @@ PREDIOS = {
     "bar": dict(larg=1848, corpo=(376, 1472), base=1872, escala=.225),
     "cambio": dict(larg=2072, corpo=(284, 1789), base=1593, escala=.21),
     "clinica": dict(larg=2520, corpo=(160, 2361), base=1317, escala=.24, vitrines=[(246, 448, 2274, 580), (246, 736, 2274, 868), (246, 1024, 1456, 1306), (1678, 1024, 2274, 1278)]),
+    # residenciais; "noite" escurece paredes que vieram com cor de dia e
+    # "quente" (vermelho mínimo, vermelho - azul) separa janela acesa de parede clara
+    "tijolo": dict(larg=1608, corpo=(57, 1551), base=2035, escala=.2, quente=(150, 48)),
+    "cortico": dict(larg=1608, corpo=(80, 1528), base=2030, escala=.2),
+    "popular": dict(larg=1932, corpo=(95, 1838), base=1700, escala=.27, noite=(.6, .62, .74), quente=(222, 88)),
+    "sobrados": dict(larg=2576, corpo=(289, 2287), base=1304, escala=.255, noite=(.58, .6, .72), quente=(222, 88)),
+    "condominio": dict(larg=1932, corpo=(95, 1838), base=1667, escala=.285, noite=(.52, .56, .7), quente=(205, 55)),
 }
 
 
@@ -78,6 +85,8 @@ def preparar(nome: str, origem: Path, d: dict) -> None:
 
     minimo = 95 if nome == "beco" else 150
     quente = (q[..., 0] > minimo) & (q[..., 1] > minimo * .66) & (q[..., 0] - q[..., 2] > minimo * .32)
+    if "quente" in d:
+        quente = (q[..., 0] > d["quente"][0]) & (q[..., 0] - q[..., 2] > d["quente"][1]) & (q[..., 1] > q[..., 0] * .67)
     if nome in ("clinica",):
         quente[:] = False
     luz = quente
@@ -92,8 +101,28 @@ def preparar(nome: str, origem: Path, d: dict) -> None:
     v = np.pad(luz.astype(int), 1)
     soma = sum(v[1 + i:v.shape[0] - 1 + i, 1 + j:v.shape[1] - 1 + j] for i in (-1, 0, 1) for j in (-1, 0, 1))
     luz &= soma >= 5
+    if "noite" in d:
+        escura = np.where(luz[..., None], p, p * np.array(d["noite"]))
+        Image.fromarray(np.dstack([escura, alfa * 255]).astype(np.uint8)).save(SAIDA / f"{nome}.png", optimize=True)
     Image.fromarray(np.dstack([p, luz * 235]).astype(np.uint8)).save(SAIDA / f"{nome}_luz.png", optimize=True)
     print(f'"{nome}": largura {round((x1 - x0) * esc)}, sobra {round((x0 - e) * esc)}, imagem {tam}')
+
+
+def vazador(origem: Path) -> None:
+    """A moto do vazador, na escala da do detetive (capacete de 17 px)."""
+    im = ImageOps.exif_transpose(Image.open(origem)).convert("RGB")
+    rgb = np.asarray(im).astype(np.float32)
+    a = (~achar_fundo(rgb)).astype(np.float32)
+    ys, xs = np.where(a > 0)
+    a = a[ys.min():ys.max() + 1, xs.min():xs.max() + 1]
+    c = rgb[ys.min():ys.max() + 1, xs.min():xs.max() + 1] * a[..., None]
+    tam = (99, round(99 * a.shape[0] / a.shape[1]))
+    red = lambda m: np.asarray(Image.fromarray(m).resize(tam, Image.BOX))
+    af = red(a)
+    q = np.stack([red(c[..., i]) for i in range(3)], -1) / np.maximum(af, .01)[..., None]
+    q = np.clip(q * 1.35 + 6, 0, 255)  # clareia: ela é preta e roda no asfalto escuro
+    Image.fromarray(np.dstack([np.asarray(finalizar(q, 48)), (af > .42) * 255]).astype(np.uint8)).save(SAIDA / "moto_vazador.png", optimize=True)
+    print("moto_vazador", tam)
 
 
 if __name__ == "__main__":
@@ -103,3 +132,5 @@ if __name__ == "__main__":
         achados = [p for p in pasta.glob(nome + ".*")]
         if achados:
             preparar(nome, achados[0], d)
+    for p in pasta.glob("vazador.*"):
+        vazador(p)

@@ -27,9 +27,9 @@ Esta pasta não altera o jogo atual: o `.gdignore` faz o Godot ignorá-la.
 - `scripts/Detetive.gd`: aceleração, passo pela distância, sombra e respingos
 - `scripts/Cena.gd`: a câmera se adianta para o lado em que ele anda
 - `scripts/Jogo.gd`: sons de passo e da moto
-- `scripts/Rua.gd`: liga tudo isso na rua, que ficou mais comprida (1800 para 2355 px)
+- `scripts/Rua.gd`: liga tudo isso na rua, que ficou mais comprida (1800 para 2645 px, com um prédio residencial novo)
 - `assets/cenario/rua/`: fachadas e, em `*_luz.png`, só as janelas acesas
-- `tools/preparar_predios.py`: converte as imagens originais para o tamanho do jogo
+- `tools/preparar_predios.py`: converte as imagens originais (lojas, residenciais e a moto do vazador) para o tamanho do jogo
 - `tools/desenhar_veiculos.py`: desenha a moto e os carros (`carro_*.png`, `moto*.png`)
 - `scripts/Abertura.gd` (novo), `scripts/Cadastro.gd` e `scripts/Titulo.gd`: abertura
 - `scripts/Quarteirao.gd`, `Farmacia.gd` e `Veiculos.gd` (novos), `Investigacao.gd` e `casos/caso07.gd`: Caso 7

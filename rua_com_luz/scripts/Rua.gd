@@ -2,16 +2,16 @@ extends Cena
 ## Rua chuvosa de Nova Aurora: telão com a notícia do vazamento,
 ## o sujeito de capuz que vende "consultas" e a porta da clínica.
 
-const LARGURA := 2355.0
+const LARGURA := 2645.0
 const CHAO := 306.0
 const X_TELAO := 652.0
 const X_GOLPISTA := 1150.0
-const X_PORTA := 1992.0
-const POSTES := [246, 786, 1494, 2230]
+const X_PORTA := 2282.0
+const POSTES := [246, 786, 1590, 2520]
 const X_MOTO := 112.0
 ## Carros parados no meio-fio: [imagem, x da esquerda]. Ficam na frente do
 ## detetive, então longe do telão, do beco e da porta da clínica.
-const CARROS := [["carro_seda", 300], ["carro_furgao", 1612]]
+const CARROS := [["carro_seda", 300], ["carro_furgao", 1836]]
 const PASTA := "res://assets/cenario/rua/"
 ## Fachadas, da esquerda para a direita: [imagem, x da parede, sobra], em que
 ## "sobra" é o quanto toldos e beirais passam da parede para a esquerda. Os
@@ -19,7 +19,7 @@ const PASTA := "res://assets/cenario/rua/"
 ## para os toldos deles passarem por cima.
 const PREDIOS := [
 	["beco", 1072, 0], ["ramen", 0, 3], ["mercearia", 261, 7], ["telao", 502, 15],
-	["celular", 802, 10], ["bar", 1264, 4], ["cambio", 1511, 10], ["clinica", 1827, 4],
+	["celular", 802, 10], ["bar", 1264, 4], ["cortico", 1511, 5], ["cambio", 1801, 10], ["clinica", 2117, 4],
 ]
 
 var golpista: Npc
@@ -231,7 +231,7 @@ func _letreiros() -> void:
 		["FARMÁCIA", Color(0.35, 1.0, 0.55), 12, Vector2(582, 223)],
 		["CONSERTO DE CELULAR", Color(0.35, 0.75, 1.0), 10, Vector2(937, 215)],
 		["BAR NOIR", Color(1.0, 0.65, 0.25), 14, Vector2(1386, 217)],
-		["CÂMBIO", Color(0.95, 0.9, 0.35), 11, Vector2(1640, 216)],
+		["CÂMBIO", Color(0.95, 0.9, 0.35), 11, Vector2(1930, 216)],
 		["CLÍNICA HORIZONTE", Color(0.4, 1.0, 0.9), 14, Vector2(X_PORTA + 10, 222)],
 	]
 	for l in lista:
@@ -326,9 +326,9 @@ func _desenhar_rua(ci: CanvasItem) -> void:
 	ci.draw_colored_polygon(PackedVector2Array([Vector2(569, 138), Vector2(735, 138), Vector2(770, CHAO - 10), Vector2(534, CHAO - 10)]), Color(0.4, 0.55, 1.0, 0.05))
 	# calçada, rua, poças e reflexos
 	Cenarios.calcada_e_rua(ci, LARGURA, CHAO)
-	for r in [[95, Color(1, 0.35, 0.6)], [346, Color(1, 0.85, 0.4)], [547, Color(0.35, 1, 0.55)], [902, Color(0.35, 0.75, 1)], [1351, Color(1, 0.65, 0.25)], [1957, Color(0.4, 1, 0.9)]]:
+	for r in [[95, Color(1, 0.35, 0.6)], [346, Color(1, 0.85, 0.4)], [547, Color(0.35, 1, 0.55)], [902, Color(0.35, 0.75, 1)], [1351, Color(1, 0.65, 0.25)], [2247, Color(0.4, 1, 0.9)]]:
 		Cenarios.reflexo(ci, r[0], 70, r[1], CHAO)
-	for p in [[140, 340, 40, Color(1, 0.35, 0.6)], [650, 330, 55, Color(0.4, 0.55, 1)], [1000, 350, 35, Color(0.35, 0.75, 1)], [1420, 336, 50, Color(1, 0.65, 0.25)], [2030, 344, 60, Color(0.4, 1, 0.9)]]:
+	for p in [[140, 340, 40, Color(1, 0.35, 0.6)], [650, 330, 55, Color(0.4, 0.55, 1)], [1000, 350, 35, Color(0.35, 0.75, 1)], [1420, 336, 50, Color(1, 0.65, 0.25)], [2320, 344, 60, Color(0.4, 1, 0.9)]]:
 		Cenarios.poca(ci, Vector2(p[0], p[1]), p[2], p[3])
 	for x in POSTES:
 		Cenarios.poste(ci, x, CHAO - 4)
