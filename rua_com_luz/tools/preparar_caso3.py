@@ -24,11 +24,12 @@ SALAS = {
     "juliana": dict(larg=680, trechos=[(905, 1605), (0, 2576)],
                     forro=(0, 158, 50), piso=(983, 1104), corte=200, faixa=(172, 200), igualar=[(168, 728), (760, 945)]),
 }
+# Medida usada nas escalas: a porta tem 90 px, ou uns 43 px por metro.
 OBJETOS = {
-    "escritorio_mesa": ("escritorio", {"mesa": (706, 196, 1870, 1054, .11)}),
+    "escritorio_mesa": ("escritorio", {"mesa": (706, 196, 1870, 1054, .08)}),
     "escritorio_objetos": ("escritorio", {
-        "cabide": (74, 292, 320, 854, .145), "arquivo": (376, 442, 568, 854, .14), "quadro": (630, 317, 1077, 624, .3),
-        "poltrona": (1118, 520, 1442, 854, .135), "estante": (1486, 488, 1864, 854, .15), "tapete": (1898, 776, 2508, 854, .38)}),
+        "cabide": (74, 292, 320, 854, .145), "arquivo": (376, 442, 568, 854, .125), "quadro": (630, 317, 1077, 624, .235),
+        "poltrona": (1118, 520, 1442, 854, .155), "estante": (1486, 488, 1864, 854, .15), "tapete": (1898, 776, 2508, 854, .3)}),
     "administrativo_objetos": ("administrativo", {
         "mesa_a": (66, 505, 512, 869, .18), "mesa_b": (556, 505, 1002, 869, .18), "impressora": (1054, 492, 1377, 869, .15),
         "armario": (1404, 562, 1696, 869, .15), "mural": (1746, 366, 2107, 626, .27), "porta": (2167, 304, 2495, 869, .165)}),

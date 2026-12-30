@@ -15,13 +15,13 @@ func _ready() -> void:
 	Jogo.ambiente(-12.0)
 	add_child(Desenho.new(func(ci): Interior.chuva_de_dia(ci, Rect2(50, 162, 116, 108), 7), 0.0, true))
 	Interior.sala(self, "escritorio")
-	Interior.movel(self, "escritorio/tapete", 288, 343, 0)
-	Interior.movel(self, "escritorio/quadro", 523, 100, 1, true)
+	Interior.movel(self, "escritorio/tapete", 300, 338, 0)
+	Interior.movel(self, "escritorio/quadro", 538, 116, 1, true)
 	Interior.movel(self, "escritorio/cabide", 186, CHAO + 1)
 	Interior.movel(self, "escritorio/poltrona", 240, CHAO + 1)
-	Interior.movel(self, "escritorio/arquivo", 482, CHAO + 1)
+	Interior.movel(self, "escritorio/arquivo", 462, CHAO + 1)
 	Interior.movel(self, "escritorio/estante", 562, CHAO + 1)
-	Interior.movel(self, "escritorio/mesa", X_TELEFONE - 55, CHAO + 2, 3)
+	Interior.movel(self, "escritorio/mesa", X_TELEFONE - 47, CHAO + 2, 3)
 	var luzes := Desenho.new(_desenhar_luzes, 0.0, true)
 	luzes.z_index = 3
 	luzes.material = Atmosfera.sem_sombra()
@@ -32,7 +32,7 @@ func _ready() -> void:
 	# dia cinzento pela janela, luminária verde na mesa e uma lâmpada fraca no teto
 	clima.luz(Vector2(108, 215), Color(0.7, 0.82, 1.0), 170.0, 0.9, 0.0, 0.1)
 	clima.luz(Vector2(200, 320), Color(0.65, 0.78, 1.0), 120.0, 0.35, 0.0, 0.0)
-	clima.luz(Vector2(X_TELEFONE - 32, 226), Color(1.0, 0.82, 0.45), 115.0, 1.1, 0.06, 0.2)
+	clima.luz(Vector2(X_TELEFONE - 26, 240), Color(1.0, 0.82, 0.45), 115.0, 1.1, 0.06, 0.2)
 	clima.luz(Vector2(590, 120), Color(1.0, 0.8, 0.5), 150.0, 0.7, 0.0, 0.0)
 	clima.luz(Vector2(704, 236), Color(0.85, 0.9, 0.8), 60.0, 0.6, 0.0, 0.12)
 
@@ -89,7 +89,7 @@ func _desenhar_luzes(ci: CanvasItem) -> void:
 		var d := i * 14.0
 		ci.draw_colored_polygon(PackedVector2Array([Vector2(92 + d, y), Vector2(196 + d, y), Vector2(203 + d, y + 4), Vector2(99 + d, y + 4)]), Color(0.75, 0.86, 1.0, 0.07))
 	if not _ouviu and int(Time.get_ticks_msec() / 500) % 2 == 0:
-		var p := Vector2(X_TELEFONE + 14, CHAO - 63)
-		ci.draw_circle(p, 8, Color(1, 0.15, 0.15, 0.22))
-		ci.draw_circle(p, 4, Color(1, 0.15, 0.15, 0.4))
+		var p := Vector2(X_TELEFONE + 4, CHAO - 45)
+		ci.draw_circle(p, 6, Color(1, 0.15, 0.15, 0.22))
+		ci.draw_circle(p, 3, Color(1, 0.15, 0.15, 0.4))
 		ci.draw_rect(Rect2(p - Vector2(1, 1), Vector2(2, 2)), Color(1, 0.5, 0.45))
