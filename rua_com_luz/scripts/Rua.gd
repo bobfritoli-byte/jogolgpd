@@ -57,9 +57,9 @@ func _ready() -> void:
 	camada.add_child(Chuva.new())
 
 	for c in CARROS:
-		var carro := _veiculo(c[0])
+		var carro := Veiculos.novo(self, c[0])
 		carro.position = Vector2(c[1] + carro.get_meta("largura") / 2.0, CHAO + 19)
-	_moto = _veiculo("moto")
+	_moto = Veiculos.novo(self, "moto")
 	_moto.position = Vector2(X_MOTO, CHAO + 14)
 
 	if so_cenario:
@@ -94,39 +94,13 @@ func _ready() -> void:
 
 # ---------------------------------------------------------------- chegada
 
-## Veículo com sombra e reflexo próprio no asfalto. A origem fica no chão, no
-## meio da imagem.
-func _veiculo(nome: String) -> Node2D:
-	var tex: Texture2D = load(PASTA + nome + ".png")
-	var v := Node2D.new()
-	v.z_index = 7
-	v.set_meta("largura", tex.get_width())
-	add_child(v)
-	var meia := tex.get_width() / 2.0
-	v.add_child(Desenho.new(func(ci):
-		ci.draw_set_transform(Vector2(0, -1), 0.0, Vector2(1.0, 0.07))
-		ci.draw_circle(Vector2.ZERO, meia, Color(0, 0, 0.03, 0.55))
-		ci.draw_set_transform(Vector2.ZERO)))
-	for espelho in [true, false]:
-		var spr := Sprite2D.new()
-		spr.name = "Reflexo" if espelho else "Imagem"
-		spr.texture = tex
-		spr.centered = false
-		spr.flip_v = espelho
-		spr.position = Vector2(-meia, 0 if espelho else -tex.get_height())
-		if espelho:
-			spr.modulate = Color(0.6, 0.65, 0.85, 0.28)
-		v.add_child(spr)
-	return v
-
-
 ## O detetive chega pilotando, encosta, desliga a moto e desce na calçada.
 func _chegar_de_moto() -> void:
 	Jogo.bloquear()
 	detetive.visible = false
 	detetive.ocupado = true
 	_moto.visible = false
-	var piloto := _veiculo("moto_detetive")
+	var piloto := Veiculos.novo(self, "moto_detetive")
 	piloto.position = Vector2(-90, CHAO + 14)
 	var facho := Desenho.new(func(ci):
 		# as cores somem na ponta, para o facho não terminar num corte seco

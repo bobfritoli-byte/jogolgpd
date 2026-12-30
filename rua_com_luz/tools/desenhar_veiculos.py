@@ -92,15 +92,28 @@ def carro(cor, perfil, vidros, w, rodas, linhas, lanternas, macanetas, r=10, ext
     return contornar(im)
 
 
-def seda():
+def seda(cor=(112, 42, 56), taxi=False):
     perfil = [(3, 30), (5, 25), (26, 22), (40, 7), (45, 5), (91, 5), (98, 8), (116, 23), (142, 26), (150, 31), (151, 44), (147, 46), (5, 46), (2, 42)]
     vid = [[(33, 22), (44, 8), (64, 8), (64, 22)], [(68, 22), (68, 8), (90, 8), (96, 11), (108, 22)]]
     def extra(d):
         d.rectangle((2, 39, 12, 42), fill=(96, 98, 112, 255))
         d.rectangle((142, 39, 151, 42), fill=(96, 98, 112, 255))
         d.rectangle((14, 34, 140, 35), fill=(26, 24, 34, 255))
-        d.rectangle((105, 19, 110, 23), fill=(70, 28, 40, 255))
-    return carro((112, 42, 56), perfil, vid, 154, (30, 121), [(66, 8, 66, 42), (99, 23, 101, 42), (42, 24, 45, 32)],
+        d.rectangle((105, 19, 110, 23), fill=tom(cor, .6))
+        if taxi:
+            d.rectangle((60, 0, 78, 5), fill=(250, 244, 214, 255))
+            d.rectangle((60, 5, 78, 6), fill=(60, 58, 66, 255))
+            letras = {"T": "111010010010", "A": "010101111101", "X": "101010010101", "I": "111010010111"}
+            for n, l in enumerate("TAXI"):
+                for i, c in enumerate(letras[l]):
+                    if c == "1":
+                        d.point((62 + n * 4 + i % 3, 1 + i // 3), fill=(40, 34, 40, 255))
+            for i in range(16, 138, 4):   # faixa quadriculada
+                d.rectangle((i, 33, i + 1, 34), fill=(240, 240, 236, 255))
+                d.rectangle((i + 2, 35, i + 3, 36), fill=(240, 240, 236, 255))
+                d.rectangle((i, 35, i + 1, 36), fill=(30, 30, 38, 255))
+                d.rectangle((i + 2, 33, i + 3, 34), fill=(30, 30, 38, 255))
+    return carro(cor, perfil, vid, 154, (30, 121), [(66, 8, 66, 42), (99, 23, 101, 42), (42, 24, 45, 32)],
                  [((3, 29, 7, 34), (178, 40, 44, 255)), ((145, 30, 150, 34), (206, 208, 190, 255)), ((141, 31, 144, 34), (206, 140, 60, 255))],
                  [(56, 31), (91, 31)], extra=extra)
 
@@ -208,6 +221,7 @@ def moto_com_detetive():
 if __name__ == "__main__":
     SAIDA.mkdir(parents=True, exist_ok=True)
     seda().save(SAIDA / "carro_seda.png")
+    seda((214, 110, 34), True).save(SAIDA / "taxi.png")
     furgao().save(SAIDA / "carro_furgao.png")
     contornar(base_moto(True)).save(SAIDA / "moto.png")
     contornar(moto_com_detetive()).save(SAIDA / "moto_detetive.png")

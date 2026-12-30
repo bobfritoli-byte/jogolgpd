@@ -67,6 +67,7 @@ static var _ruido: ImageTexture
 static var _ruido_liso: ImageTexture
 
 var relampagos := true
+var _base := NOITE
 var _escuro: CanvasModulate
 var _luzes: Array = []
 var _t := 0.0
@@ -137,6 +138,12 @@ func luz(pos: Vector2, cor: Color, raio: float, energia := 1.0, tremor := 0.0, h
 	return l
 
 
+## Troca a cor da escuridão (entardecer, sala iluminada...).
+func definir_base(cor: Color) -> void:
+	_base = cor
+	_escuro.color = cor
+
+
 func _process(delta: float) -> void:
 	_t += delta
 	_aliviar(delta)
@@ -176,7 +183,7 @@ func _aliviar(delta: float) -> void:
 func _relampago() -> void:
 	var tw := create_tween()
 	tw.tween_property(_escuro, "color", CLARAO, 0.18).set_ease(Tween.EASE_OUT)
-	tw.tween_property(_escuro, "color", NOITE, 1.1).set_ease(Tween.EASE_IN_OUT)
+	tw.tween_property(_escuro, "color", _base, 1.1).set_ease(Tween.EASE_IN_OUT)
 
 
 ## Material para o que emite luz própria (neon, telão): ignora a escuridão.

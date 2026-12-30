@@ -585,6 +585,16 @@ func _criar_sons() -> void:
 		var corpo := sin(TAU * fase * 2.0) * 0.45 + rng.randf_range(-1.0, 1.0) * 0.3
 		ronco.append(corpo * pulso * minf(1.0, k * 6.0) * clampf((0.93 - k) * 9.0, 0.0, 1.0))
 	_sons["moto"] = _wav(ronco, taxa)
+	# Carro passando ou chegando: motor abafado que cresce e some.
+	var motor := PackedFloat32Array()
+	var fm := 0.0
+	var abafado := 0.0
+	for i in int(taxa * 2.6):
+		var k := float(i) / (taxa * 2.6)
+		fm += lerpf(38.0, 30.0, k) / taxa
+		abafado += (rng.randf_range(-1.0, 1.0) - abafado) * 0.09
+		motor.append((sin(TAU * fm) * 0.4 + sin(TAU * fm * 2.0) * 0.25 + abafado * 1.4) * sin(PI * k))
+	_sons["motor"] = _wav(motor, taxa)
 	# Passos: batida grave do sapato; no molhado, um chiado de água por cima.
 	for nome in ["passo", "passo_molhado"]:
 		var a := PackedFloat32Array()

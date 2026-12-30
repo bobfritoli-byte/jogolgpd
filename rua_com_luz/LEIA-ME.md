@@ -6,7 +6,8 @@ substituem os prédios desenhados por código. O detetive chega de moto e há do
 carros parados. A recepção da clínica também foi
 refeita. A abertura virou uma cena, com cadastro
 e menu redesenhados. O Caso 3 (escritório,
-administrativo e sala da Juliana) também está pronto. Veja
+administrativo e sala da Juliana) também está pronto, e
+o Caso 7 ganhou rua nova, táxi e o interior da farmácia. Veja `caso_7.mp4`,
 `caso_3_cenarios.mp4`, `abertura.mp4`, `dentro_da_clinica.mp4` (recepção), `chegada_de_moto.mp4`
 (chegada, com som),
 `rua_com_fachadas.mp4` (a rua inteira) e `rua_antes_e_depois.mp4` (só a luz e a caminhada).
@@ -14,12 +15,11 @@ administrativo e sala da Juliana) também está pronto. Veja
 Esta pasta não altera o jogo atual: o `.gdignore` faz o Godot ignorá-la.
 
 ## Como testar
-1. Copie `assets/`, `scripts/`, `tests/`, `tools/` e `build/` daqui para a raiz do repositório, aceitando substituir.
+1. Copie `assets/`, `casos/`, `scripts/`, `tests/`, `tools/` e `build/` daqui para a raiz do repositório, aceitando substituir.
 2. Abra o projeto no Godot 4.3 e aperte F5.
-3. Para desfazer (descarta mudanças não salvas em commit nestes arquivos):
-   `git checkout -- scripts tests build` e apague `scripts/Atmosfera.gd`, `scripts/Abertura.gd`, `scripts/Interior.gd`,
-   `assets/cenario/`, `tools/preparar_predios.py`,
-   `tools/preparar_clinica.py`, `tools/preparar_caso3.py` e `tools/desenhar_veiculos.py`.
+3. Para desfazer, se ainda não fez commit depois de copiar (descarta tudo o
+   que não estiver em commit nessas pastas): `git checkout -- assets casos scripts tests tools build`
+   e depois `git clean -fd assets scripts tools`.
 
 ## O que muda
 - `scripts/Atmosfera.gd` (novo): luzes, reflexo, névoa, bordas escuras e relâmpago
@@ -31,6 +31,7 @@ Esta pasta não altera o jogo atual: o `.gdignore` faz o Godot ignorá-la.
 - `tools/preparar_predios.py`: converte as imagens originais para o tamanho do jogo
 - `tools/desenhar_veiculos.py`: desenha a moto e os carros (`carro_*.png`, `moto*.png`)
 - `scripts/Abertura.gd` (novo), `scripts/Cadastro.gd` e `scripts/Titulo.gd`: abertura
+- `scripts/Quarteirao.gd`, `Farmacia.gd` e `Veiculos.gd` (novos), `Investigacao.gd` e `casos/caso07.gd`: Caso 7
 - `scripts/Interior.gd` (novo), `Agencia.gd`, `Administrativo.gd` e `SalaDPO.gd`: Caso 3
 - `scripts/Clinica.gd`, `scripts/Npc.gd` e `assets/cenario/clinica/`: recepção nova, com a salinha de TI e pacientes na espera
 - `tools/preparar_clinica.py`: monta a recepção a partir das imagens originais
