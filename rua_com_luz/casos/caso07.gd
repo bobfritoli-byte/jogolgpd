@@ -117,6 +117,16 @@ static func dados() -> Dictionary:
 				"x": 2400 + 520, "rotulo": "Falar com Íris", "objetivo": "Fale com Íris »", "npc": "Íris",
 				"acoes": [
 					["falar", [
+						["Íris", "Detetive! Bom lugar para a gente se encontrar. Farmácia rende assunto quando o tema é dado pessoal."],
+						["Detetive", "Aqui? Eu só vim atrás de você. No máximo, um remédio para dor de cabeça."],
+						["Íris", "Em 2025, a ANPD notificou redes de farmácias sobre o uso de dados dos clientes. Em um programa, a identidade era conferida por biometria."],
+						["Íris", "A ANPD mandou oferecer outra opção e facilitar a consulta sobre quanto tempo os dados ficam guardados."],
+						["Íris", "E abriu um processo para investigar se dados sensíveis viravam perfil de comportamento, para mostrar propaganda."],
+						["Detetive", "Faz sentido. O que a pessoa compra na farmácia conta muito sobre a saúde dela."],
+						["Íris", "Pois é. Se até empresa conhecida precisa se explicar, imagine um cartaz colado num ponto de ônibus."],
+					]],
+					["anotar", "farmacia", "Na farmácia, você pode perguntar", "Antes de dar CPF ou digital, pergunte para que serve, por quanto tempo fica guardado e se há outra forma de se identificar. A LGPD garante informação clara sobre o uso dos seus dados (art. 9º). Em fevereiro de 2025, a ANPD determinou que uma rede de farmácias oferecesse alternativa à biometria em um de seus programas."],
+					["falar", [
 						["Íris", "Vi o cartaz. Já mandei derrubar o site com o provedor e avisei a operadora."],
 						["Íris", "E atenção: biometria facial é dado pessoal sensível pela LGPD. Quem coleta precisa de motivo forte e proteção extra."],
 						["Íris", "Um mutirão de verdade aparece no app e no site oficial, e não pede senha nem selfie com documento."],
@@ -128,5 +138,5 @@ static func dados() -> Dictionary:
 		],
 		"perdidas": "Passos que ficaram fora de ordem",
 		"epilogo": "O site falso saiu do ar em poucas horas. Bia registrou o boletim, trocou a senha e passou a conferir o Registrato todo mês. Nenhum empréstimo foi aberto no nome dela.",
-		"fonte": "Baseado na Cartilha de Segurança para Internet (CERT.br/NIC.br, cartilha.cert.br, licença Creative Commons), no Registrato do Banco Central e na LGPD (art. 5º, II). Empresas, pessoas e endereços são fictícios.",
+		"fonte": "Baseado na Cartilha de Segurança para Internet (CERT.br/NIC.br, cartilha.cert.br, licença Creative Commons), no Registrato do Banco Central, na LGPD (art. 5º, II e art. 9º) e na notícia da ANPD sobre a fiscalização de redes de farmácias (gov.br/anpd, 07/02/2025). Empresas, pessoas e endereços são fictícios.",
 	}
