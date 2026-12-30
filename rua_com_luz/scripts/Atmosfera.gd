@@ -88,6 +88,11 @@ func montar(largura: float, topo_asfalto: float) -> Atmosfera:
 	reflexo.set_shader_parameter("ruido", textura_ruido(true))
 	reflexo.set_shader_parameter("topo", topo_asfalto)
 
+	_vinheta()
+	return self
+
+
+func _vinheta() -> void:
 	var camada := CanvasLayer.new()
 	camada.layer = 3
 	add_child(camada)
@@ -96,6 +101,15 @@ func montar(largura: float, topo_asfalto: float) -> Atmosfera:
 	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	v.material = _material(SHADER_VINHETA)
 	camada.add_child(v)
+
+
+## Versão para ambientes internos: só escurece um pouco e fecha as bordas.
+func montar_interior(cor: Color) -> Atmosfera:
+	relampagos = false
+	_escuro = CanvasModulate.new()
+	_escuro.color = cor
+	add_child(_escuro)
+	_vinheta()
 	return self
 
 

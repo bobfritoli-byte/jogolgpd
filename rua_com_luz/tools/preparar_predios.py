@@ -31,14 +31,24 @@ PREDIOS = {
 }
 
 
+def finalizar(q: np.ndarray, cores=112) -> Image.Image:
+    """Realça de leve e limita a paleta."""
+    img = Image.fromarray(q.astype(np.uint8)).filter(ImageFilter.UnsharpMask(1, 70, 0))
+    return img.quantize(cores, method=Image.MAXCOVERAGE, kmeans=12, dither=Image.NONE).convert("RGB")
+
+
+def achar_fundo(rgb: np.ndarray) -> np.ndarray:
+    """Máscara do magenta, com 2 px a mais, onde o JPEG o mistura com o contorno."""
+    r, g, b = rgb[..., 0], rgb[..., 1], rgb[..., 2]
+    fundo = (np.minimum(r, b) - g > 60) & (np.abs(r - b) < 90)
+    return np.asarray(Image.fromarray((fundo * 255).astype(np.uint8)).filter(ImageFilter.MaxFilter(5))) > 0
+
+
 def preparar(nome: str, origem: Path, d: dict) -> None:
     im = ImageOps.exif_transpose(Image.open(origem)).convert("RGB")
     k = im.width / d["larg"]
     rgb = np.asarray(im).astype(np.float32)
-    r, g, b = rgb[..., 0], rgb[..., 1], rgb[..., 2]
-    fundo = (np.minimum(r, b) - g > 60) & (np.abs(r - b) < 90)
-    # come 2 px da borda, onde o JPEG mistura o magenta com o contorno
-    fundo = np.asarray(Image.fromarray((fundo * 255).astype(np.uint8)).filter(ImageFilter.MaxFilter(5))) > 0
+    fundo = achar_fundo(rgb).copy()
     x0, x1 = (int(v * k) for v in d["corpo"])
     base = int(d["base"] * k)
     # o traço de chão que passa dos lados do prédio
@@ -62,8 +72,7 @@ def preparar(nome: str, origem: Path, d: dict) -> None:
     cor = np.stack([red(c[..., i]) for i in range(3)], -1) / np.maximum(af, .01)[..., None]
     alfa = af > .5
     q = np.clip(cor, 0, 255).astype(int)  # cor antes de realçar, usada para achar as luzes
-    img = Image.fromarray(q.astype(np.uint8)).filter(ImageFilter.UnsharpMask(1, 70, 0))
-    img = img.quantize(112, method=Image.MAXCOVERAGE, kmeans=12, dither=Image.NONE).convert("RGB")
+    img = finalizar(q)
     p = np.asarray(img).astype(int)
     Image.fromarray(np.dstack([p, alfa * 255]).astype(np.uint8)).save(SAIDA / f"{nome}.png", optimize=True)
 
