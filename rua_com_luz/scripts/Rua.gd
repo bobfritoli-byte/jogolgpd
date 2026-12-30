@@ -26,6 +26,8 @@ var golpista: Npc
 var clima: Atmosfera
 ## Fica verdadeiro quando a cena de chegada termina e o jogador assume.
 var chegou := false
+## Só a rua, sem jogador nem HUD: é o fundo da abertura (Abertura.gd).
+var so_cenario := false
 var _moto: Node2D
 
 
@@ -60,6 +62,8 @@ func _ready() -> void:
 	_moto = _veiculo("moto")
 	_moto.position = Vector2(X_MOTO, CHAO + 14)
 
+	if so_cenario:
+		return
 	preparar(LARGURA, X_MOTO + 66.0, CHAO)
 	detetive.molhado = true
 	# luz fraca que acompanha o detetive, para ele nunca sumir no escuro
