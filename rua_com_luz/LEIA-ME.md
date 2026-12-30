@@ -7,7 +7,8 @@ carros parados. A recepção da clínica também foi
 refeita. A abertura virou uma cena, com cadastro
 e menu redesenhados. O Caso 3 (escritório,
 administrativo e sala da Juliana) também está pronto, e
-o Caso 7 ganhou rua nova, táxi e o interior da farmácia. Veja `caso_7.mp4`,
+o Caso 7 ganhou rua nova, táxi e o interior da farmácia. O Caso 11 ganhou a sala da
+diretoria com o diretor falso na TV. Veja `caso_11.mp4`, `caso_7.mp4`,
 `caso_3_cenarios.mp4`, `abertura.mp4`, `dentro_da_clinica.mp4` (recepção), `chegada_de_moto.mp4`
 (chegada, com som),
 `rua_com_fachadas.mp4` (a rua inteira) e `rua_antes_e_depois.mp4` (só a luz e a caminhada).
@@ -32,6 +33,7 @@ Esta pasta não altera o jogo atual: o `.gdignore` faz o Godot ignorá-la.
 - `tools/desenhar_veiculos.py`: desenha a moto e os carros (`carro_*.png`, `moto*.png`)
 - `scripts/Abertura.gd` (novo), `scripts/Cadastro.gd` e `scripts/Titulo.gd`: abertura
 - `scripts/Quarteirao.gd`, `Farmacia.gd` e `Veiculos.gd` (novos), `Investigacao.gd` e `casos/caso07.gd`: Caso 7
+- `scripts/Diretoria.gd` (novo) e `casos/caso11.gd`: Caso 11
 - `scripts/Interior.gd` (novo), `Agencia.gd`, `Administrativo.gd` e `SalaDPO.gd`: Caso 3
 - `scripts/Clinica.gd`, `scripts/Npc.gd` e `assets/cenario/clinica/`: recepção nova, com a salinha de TI e pacientes na espera
 - `tools/preparar_clinica.py`: monta a recepção a partir das imagens originais

@@ -7,7 +7,8 @@ extends Cena
 ##   ["lupa", cfg]  ["ligacao", cfg]  ["quiz", cfg]  ["ordem", cfg]
 ##   ["anotar", id, titulo, texto]       ["olhar", npc, direcao]   ["som", nome]
 ##   ["taxi", npc, x]: um táxi leva o personagem   ["entrar"]: entra na farmácia
-## (as duas últimas só no cenário "quarteirao"; lá, o x de dentro da farmácia
+##   ["encerrar_video"]: a TV da diretoria mostra que a chamada acabou
+## (táxi e farmácia só no cenário "quarteirao"; lá, o x de dentro da farmácia
 ## é FARMACIA_X mais a posição na sala)
 
 const CHAO := 300.0
@@ -19,6 +20,7 @@ var largura := 760.0
 const FARMACIA_X := 2400.0
 var _rua: Quarteirao
 var _farmacia: Farmacia
+var _diretoria: Diretoria
 
 
 func _ready() -> void:
@@ -94,6 +96,10 @@ func _acao(a: Array, x: float) -> void:
 				detetive.olhar_para(float(a[2]))
 				await _rua.taxi(npcs[a[1]], float(a[2]))
 				Jogo.liberar()
+		"encerrar_video":
+			if _diretoria:
+				_diretoria.encerrada = true
+				Jogo.som("erro", -8.0)
 		"entrar":
 			await _entrar_farmacia()
 		"som":
@@ -193,7 +199,8 @@ func _montar_cenario(nome: String) -> void:
 		"hospital":
 			add_child(Desenho.new(func(ci): Ambientes.hospital(ci, largura, CHAO, opcoes), 0.0, true))
 		"diretoria":
-			add_child(Desenho.new(func(ci): Ambientes.diretoria(ci, largura, CHAO, opcoes), 0.0, true))
+			_diretoria = Diretoria.new()
+			add_child(_diretoria)
 		_:
 			add_child(Desenho.new(func(ci): Ambientes.casa(ci, largura, CHAO, opcoes), 0.0, true))
 	for n in d.get("letreiros", []):
