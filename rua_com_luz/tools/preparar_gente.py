@@ -130,7 +130,23 @@ def tex_capuz(p, a):
     return tinta(a, maos.astype(float), (0.14, 0.13, 0.16), 1.0)
 
 
+def tex_zaira(p, a):
+    h, s, v = hsv(a)
+    x, y = grade(a)
+    if p == "body":
+        pele = (h < 40) & (v > 0.42) & (s < 0.62)
+        ouro = (h > 38) & (h < 60) & (s > 0.5) & (v > 0.35)
+        tinta(a, macio(~pele & ~ouro, 0.6), (0.50, 0.22, 0.68), 1.5, 0.05)
+    if p == "head":  # batom escuro e sombra nos olhos
+        boca = macio(((x - 0.5) / 0.05) ** 2 + ((y - 0.408) / 0.02) ** 2 < 1, 1.5)[..., None] * 0.6
+        a[..., :3] = a[..., :3] * (1 - boca) + np.array([0.45, 0.08, 0.16]) * boca
+        olho = macio(np.minimum(((x - 0.43) / 0.05) ** 2, ((x - 0.565) / 0.05) ** 2) + ((y - 0.268) / 0.022) ** 2 < 1, 3)[..., None] * 0.45
+        a[..., :3] = a[..., :3] * (1 - olho) + np.array([0.30, 0.13, 0.38]) * olho
+    return a
+
+
 GENTE = {
+    "zaira": {"corpo": "Female_Adult_11", "tex": tex_zaira},
     "detetive": {"corpo": "Medical_Male_03", "cabeca": "Male_Adult_03", "tex": tex_detetive, "sem": ["stetoskop"], "cachecol": True, "anima": "m"},
     "tiao": {"corpo": "Male_Adult_12"},
     "capuz": {"corpo": "Male_Adult_18", "tex": tex_capuz},
@@ -150,6 +166,7 @@ ANIMA = {
         "levantar": ("m_crouch_out", (6, 100), 15, False, None),
         "pegar": ("m_documents_take", None, 15, False, None),
         "falar": ("m_gestic_talk_neutral_01", (1, 420), 12, True, None),
+        "pensar": ("m_sit_chair_gestic_thoughtful", (60, 260), 12, True, None),
         "celular": ("m_sit_chair_breathe_01", (1, 180), 12, True, "m_cell_phone_textmessage"),
         "sentado_fala": ("m_sit_chair_breathe_01", (1, 330), 12, True, "m_gestic_talk_neutral_02"),
     },

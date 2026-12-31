@@ -13,6 +13,12 @@ const M := 0.029                  # metros por pixel dos personagens e móveis
 
 var portas := {}                  # nome do prédio -> ponto na calçada em frente
 var barreiras: Array = []         # Rect2 no plano x, z: a rua não deixa passar
+var letra_fraca: Label3D
+var brilho_fraco: MeshInstance3D
+var tela_ligada: MeshInstance3D
+var luz_da_tela: MeshInstance3D
+var cristal: MeshInstance3D
+var brilho_cristal: MeshInstance3D
 var luzes_da_sala := {"agencia": [[Vector3(1.4, 2.6, 2.4), Color(0.8, 0.92, 1.0) * 0.5]]}
 var fontes: Array = []            # [posição, cor]: o que ilumina as pessoas
 var _lisas := {}
@@ -73,7 +79,10 @@ func _montar(k: int) -> Node3D:
 			if nome == "cambio":
 				_placa_agencia(onde)
 			s += _largura(p) + 0.15
-		_muro(no, s, FIM, lado)
+		if lado > 0.0:
+			_muro(no, s, FIM, lado)
+		else:
+			_tenda_de_fora(no)
 		for i in 3:
 			_poste(no, INICIO + 12.0 + i * 24.0 + (6.0 if lado > 0.0 else 0.0), lado)
 			var pe := ponto(INICIO + 12.0 + i * 24.0 + (6.0 if lado > 0.0 else 0.0), lado * 5.3)
@@ -152,6 +161,212 @@ func _objetos(no: Node3D) -> void:
 	bola(h, 0.14, Vector3(0, 0.58, 0), cor(Color(0.9, 0.2, 0.17)))
 	cilindro(h, 0.06, 0.42, Vector3(0, 0.38, 0), cor(Color(0.72, 0.72, 0.76)), Vector3(0, 0, PI / 2.0))
 	barreiras.append(Rect2(5.2, -97.15, 0.3, 0.3))
+
+
+## Terreno vazio com a tenda da Zaíra, fechada faz tempo.
+func _tenda_de_fora(no: Node3D) -> void:
+	var t := Node3D.new()
+	t.position = Vector3(-10.0, 0.16, -150.8)
+	no.add_child(t)
+	caixa(t, Vector3(7.0, 0.1, 6.4), Vector3(-0.4, -0.04, 0), cor(Color(0.2, 0.17, 0.15)))
+	caixa(t, Vector3(0.2, 3.4, 6.6), Vector3(-3.6, 1.7, 0), cor(Color(0.26, 0.2, 0.18)))
+	var roxo := Color(0.46, 0.18, 0.56)
+	var claro := Color(0.8, 0.64, 0.5)
+	for i in 12:  # gomos do pano, um roxo e um cru
+		var a := TAU * i / 12.0
+		var gomo := caixa(t, Vector3(1.26, 2.3, 0.08), Vector3(sin(a), 0, cos(a)) * 2.28 + Vector3(0, 1.15, 0), cor(roxo if i % 2 else claro))
+		gomo.rotation = Vector3(0, a, 0)
+	cilindro(t, 2.62, 1.9, Vector3(0.0, 3.2, 0), cor(roxo.darkened(0.12)), Vector3(0.03, 0.2, -0.05), 0.12)
+	cilindro(t, 2.68, 0.26, Vector3(0, 2.24, 0), cor(claro.darkened(0.2)))
+	cilindro(t, 0.04, 1.0, Vector3(0.05, 4.5, 0), cor(Color(0.4, 0.34, 0.28)))
+	caixa(t, Vector3(0.1, 1.95, 1.1), Vector3(2.28, 0.98, 0), cor(Color(0.04, 0.025, 0.06)))
+	for l in [-1.0, 1.0]:  # cortina da entrada, uma caída
+		caixa(t, Vector3(0.12, 2.05, 0.34), Vector3(2.33, 1.02, l * 0.66), cor(Color(0.5, 0.18, 0.5)), Vector3(l * 0.12, 0, 0))
+	# remendos, rasgo e mato em volta
+	for c in [[Vector3(1.2, 1.5, 2.02), 0.5, 0.46], [Vector3(2.05, 0.7, 1.22), 0.4, 1.05], [Vector3(-0.2, 0.9, 2.33), 0.6, 0.0]]:
+		caixa(t, Vector3(c[1], c[1] * 0.8, 0.1), c[0], cor(Color(0.3, 0.26, 0.24)), Vector3(0, c[2], 0.2))
+	for i in 16:
+		var a := i * 0.41
+		caixa(t, Vector3(0.05, 0.22 + 0.1 * (i % 3), 0.05), Vector3(sin(a) * 2.6, 0.12, cos(a) * 2.6), cor(Color(0.16, 0.3, 0.17)), Vector3(0.3 * sin(i), 0, 0.3 * cos(i)))
+	placa(t, Vector2(0.9, 1.7), Vector3(2.36, 0.95, 0), halo(Color(0.4, 0.75, 1.0, 0.35)), Vector3(0, PI / 2.0, 0))
+	placa(t, Vector2(3.2, 2.2), Vector3(3.6, 0.02, 0), halo(Color(0.45, 0.6, 1.0, 0.2)), Vector3(-PI / 2.0, 0, 0))
+	for c in [[Vector3(2.5, 0.22, 2.0), 0.44, 0.3], [Vector3(2.7, 0.16, 2.5), 0.32, 0.9], [Vector3(2.4, 0.2, -2.1), 0.4, 0.5]]:
+		caixa(t, Vector3(c[1], c[1], c[1]), c[0], cor(Color(0.42, 0.31, 0.2)), Vector3(0, c[2], 0))
+	portas["tenda"] = Vector3(-7.15, 0, -150.8)
+	var p := Node3D.new()  # letreiro com mau contato: fora da fusão
+	p.position = Vector3(-7.55, 2.75, -150.8)
+	p.rotation = Vector3(0, PI / 2.0 - 0.62, 0.07)  # torto, virado para quem vem pela calçada
+	add_child(p)
+	caixa(p, Vector3(2.5, 0.62, 0.1), Vector3.ZERO, cor(Color(0.05, 0.03, 0.08), 1.0))
+	p.add_child(letreiro("ZAÍRA", 0.0105, Vector3(-0.42, 0, 0.08), Color(1.0, 0.45, 0.95)))
+	letra_fraca = letreiro("TARÔ", 0.0062, Vector3(0.78, -0.02, 0.08), Color(0.5, 0.95, 1.0))
+	p.add_child(letra_fraca)
+	brilho_fraco = placa(p, Vector2(4.4, 2.4), Vector3(0, 0, 0.14), halo(Color(0.9, 0.35, 0.95, 0.3)))
+	fontes.append([Vector3(-6.4, 2.3, -150.8), Color(0.85, 0.45, 1.0) * 0.8])
+
+
+## A tenda por dentro: pano, poeira e um computador que ninguém desligou.
+func tenda(lista: Array) -> Node3D:
+	var no := Node3D.new()
+	add_child(no)
+	var fixo := Node3D.new()
+	var im := Image.create(192, 96, false, Image.FORMAT_RGBA8)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 9
+	var manchas := FastNoiseLite.new()
+	manchas.seed = 5
+	manchas.frequency = 0.045
+	for y in 96:
+		for x in 192:
+			var listra := (x / 24) % 2 == 0
+			var dobra := 0.72 + 0.28 * absf(sin(x * PI / 12.0))
+			var suja := 1.0 - 0.45 * smoothstep(0.55, 1.0, y / 96.0 + 0.12 * sin(x * 0.4)) - rng.randf() * 0.07
+			var c := (Color(0.34, 0.17, 0.40) if listra else Color(0.24, 0.12, 0.29)) * dobra * suja
+			# mofo e desbotado, em manchas
+			var mancha := smoothstep(0.35, 0.8, manchas.get_noise_2d(x, y) * 0.5 + 0.5)
+			c = c.lerp(Color(0.17, 0.15, 0.16) * dobra, mancha * 0.75)
+			im.set_pixel(x, y, Color(c.r, c.g, c.b, 1.0))
+	var pano := ImageTexture.create_from_image(im)
+	placa(no, Vector2(7.6, 4.8), Vector3(0, 2.4, 0), _papel(pano, Color(1.1, 1.05, 1.15), Vector2(2, 1)))
+	for l in [-1.0, 1.0]:
+		placa(no, Vector2(7.6, 4.8), Vector3(l * 3.8, 2.4, 3.8), _papel(pano, Color(0.8, 0.76, 0.9), Vector2(2, 1)), Vector3(0, -l * PI / 2.0, 0))
+		# o teto cai para os lados
+		placa(no, Vector2(4.2, 7.6), Vector3(l * 1.85, 3.95, 3.8), _papel(pano, Color(0.55, 0.5, 0.7), Vector2(2, 3)), Vector3(PI / 2.0, 0, 0) + Vector3(0, l * 0.32, 0))
+	var chao := lisa("cenario/escritorio/sala", Rect2i(0, 302, 300, 58))
+	placa(no, Vector2(7.6, 7.6), Vector3(0, 0, 3.8), _papel(chao, Color(0.72, 0.6, 0.66), Vector2(0.9, 3)), Vector3(-PI / 2.0, 0, 0))
+	caixa(fixo, Vector3(3.6, 0.02, 2.3), Vector3(0, 0.012, 2.3), cor(Color(0.24, 0.09, 0.13), 1.0))
+	caixa(fixo, Vector3(3.2, 0.02, 1.9), Vector3(0, 0.018, 2.3), cor(Color(0.33, 0.21, 0.13), 1.0))
+	caixa(fixo, Vector3(3.0, 0.02, 1.7), Vector3(0, 0.024, 2.3), cor(Color(0.2, 0.08, 0.15), 1.0))
+	# mesinha das cartas com a bola de cristal
+	cilindro(fixo, 0.62, 0.5, Vector3(0, 0.25, 2.75), cor(Color(0.3, 0.1, 0.36)), Vector3.ZERO, 0.5)
+	cilindro(fixo, 0.54, 0.04, Vector3(0, 0.52, 2.75), cor(Color(0.55, 0.42, 0.2)))
+	cilindro(fixo, 0.09, 0.07, Vector3(0, 0.57, 2.75), cor(Color(0.72, 0.55, 0.25)))
+	for i in 7:
+		var a := -1.1 + i * 0.37
+		var onde := Vector3(sin(a) * 0.38, 0.55, 2.75 + cos(a) * 0.3)
+		caixa(fixo, Vector3(0.11, 0.008, 0.17), onde, cor(Color(0.86, 0.8, 0.62) if i in [1, 4] else Color(0.5, 0.16, 0.24)), Vector3(0, a + 0.2, 0))
+	for c in [Vector3(-1.2, 0.03, 3.3), Vector3(0.9, 0.03, 1.6), Vector3(1.5, 0.03, 3.1), Vector3(-0.8, 0.03, 1.4)]:  # cartas no chão
+		caixa(fixo, Vector3(0.11, 0.008, 0.17), c, cor(Color(0.8, 0.74, 0.58)), Vector3(0, c.x * 3.0, 0))
+	# almofada onde ele se senta
+	cilindro(fixo, 0.42, 0.34, Vector3(0, 0.17, 1.45), cor(Color(0.55, 0.2, 0.3)), Vector3.ZERO, 0.36)
+	cilindro(fixo, 0.36, 0.08, Vector3(0, 0.37, 1.45), cor(Color(0.72, 0.5, 0.2)))
+	# mesa do computador
+	caixa(fixo, Vector3(1.5, 0.07, 0.75), Vector3(2.45, 0.74, 0.62), cor(Color(0.4, 0.27, 0.17)))
+	for x in [1.78, 3.12]:
+		caixa(fixo, Vector3(0.07, 0.72, 0.65), Vector3(x, 0.36, 0.62), cor(Color(0.3, 0.2, 0.13)))
+	var bege := Color(0.72, 0.68, 0.55)
+	caixa(fixo, Vector3(0.56, 0.5, 0.42), Vector3(2.3, 1.12, 0.5), cor(bege))
+	caixa(fixo, Vector3(0.36, 0.34, 0.2), Vector3(2.3, 1.12, 0.24), cor(bege.darkened(0.2)))
+	caixa(fixo, Vector3(0.3, 0.09, 0.3), Vector3(2.3, 0.82, 0.5), cor(bege.darkened(0.15)))
+	caixa(fixo, Vector3(0.24, 0.5, 0.5), Vector3(2.92, 1.02, 0.55), cor(bege.darkened(0.06)))
+	caixa(fixo, Vector3(0.16, 0.03, 0.01), Vector3(2.92, 1.18, 0.81), cor(Color(0.2, 0.2, 0.2)))
+	caixa(fixo, Vector3(0.5, 0.03, 0.17), Vector3(2.28, 0.79, 0.86), cor(bege.darkened(0.1)))
+	for i in 3:
+		caixa(fixo, Vector3(0.44, 0.012, 0.03), Vector3(2.28, 0.81, 0.81 + i * 0.045), cor(Color(0.85, 0.82, 0.72)))
+	# baú, livros, vela derretida e uma cadeira coberta com lençol
+	caixa(fixo, Vector3(1.1, 0.5, 0.55), Vector3(-2.7, 0.25, 0.6), cor(Color(0.36, 0.22, 0.14)))
+	caixa(fixo, Vector3(1.14, 0.12, 0.6), Vector3(-2.7, 0.55, 0.6), cor(Color(0.45, 0.29, 0.17)))
+	for i in 4:
+		caixa(fixo, Vector3(0.34, 0.07, 0.25), Vector3(-2.95, 0.65 + i * 0.07, 0.6), cor([Color(0.5, 0.15, 0.2), Color(0.2, 0.3, 0.42), Color(0.45, 0.38, 0.2), Color(0.25, 0.36, 0.25)][i]), Vector3(0, i * 0.25, 0))
+	cilindro(fixo, 0.05, 0.16, Vector3(-2.35, 0.69, 0.68), cor(Color(0.86, 0.8, 0.66)))
+	cilindro(fixo, 0.09, 0.03, Vector3(-2.35, 0.62, 0.68), cor(Color(0.8, 0.74, 0.6)))
+	caixa(fixo, Vector3(0.7, 0.5, 0.65), Vector3(-2.95, 0.25, 2.6), cor(Color(0.6, 0.6, 0.64)))
+	caixa(fixo, Vector3(0.7, 1.15, 0.16), Vector3(-3.05, 0.58, 2.3), cor(Color(0.66, 0.66, 0.7)))
+	var f := fundir(fixo)
+	fixo.free()
+	no.add_child(f)
+	figura(no, lisa("historia/zaira"), Vector3(-0.95, 1.45, 0.06)).pixel_size = 0.0095
+	# abandono: rasgo no pano com a luz da rua, goteira no balde, folhas e tiras caídas
+	var rasgo := Node3D.new()
+	rasgo.position = Vector3(-2.15, 2.35, 0.03)
+	rasgo.rotation.z = 0.22
+	no.add_child(rasgo)
+	var furo := Image.create(24, 72, false, Image.FORMAT_RGBA8)
+	for y in 72:
+		var meia := 9.0 * sin(PI * pow(y / 72.0, 0.7)) + rng.randf_range(-1.0, 1.0)
+		for x in 24:
+			var d := absf(x - 11.5 - 2.0 * sin(y * 0.13))
+			if d < meia:
+				furo.set_pixel(x, y, Color(0.42, 0.24, 0.5) if d > meia - 1.6 else Color(0.09, 0.11, 0.24).lerp(Color(0.32, 0.4, 0.66), 1.0 - y / 72.0))
+	var mf := StandardMaterial3D.new()
+	mf.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mf.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+	mf.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+	mf.albedo_texture = ImageTexture.create_from_image(furo)
+	placa(rasgo, Vector2(0.5, 1.5), Vector3.ZERO, mf)
+	placa(rasgo, Vector2(1.6, 2.6), Vector3(0, 0, 0.05), halo(Color(0.45, 0.55, 1.0, 0.2)))
+	placa(no, Vector2(1.5, 1.9), Vector3(-1.75, 0.05, 1.5), halo(Color(0.45, 0.55, 1.0, 0.2)), Vector3(-PI / 2.0, 0, 0))
+	var solto := Node3D.new()
+	cilindro(solto, 0.17, 0.3, Vector3(-1.75, 0.15, 1.35), cor(Color(0.42, 0.45, 0.5)), Vector3.ZERO, 0.21)
+	cilindro(solto, 0.17, 0.02, Vector3(-1.75, 0.28, 1.35), cor(Color(0.3, 0.4, 0.55), 1.0))
+	for i in 34:
+		var tom: Color = [Color(0.42, 0.27, 0.13), Color(0.5, 0.36, 0.15), Color(0.3, 0.22, 0.14)][i % 3]
+		var perto := 0.7 if i % 2 else 2.4  # mais folhas junto da entrada
+		caixa(solto, Vector3(0.09, 0.006, 0.06), Vector3(1.0 + rng.randf_range(-perto, perto), 0.035, 0.35 + rng.randf() * perto * 1.3), cor(tom), Vector3(rng.randf_range(-0.3, 0.3), rng.randf() * TAU, 0.2))
+	for t in [[-3.1, 1.5, 0.5], [0.15, 0.8, 0.34], [3.35, 1.7, 0.4], [-1.55, 0.6, 0.22]]:
+		caixa(solto, Vector3(t[2], t[1], 0.03), Vector3(t[0], 4.0 - t[1] / 2.0 - 0.55, 0.2), cor(Color(0.3, 0.14, 0.34)), Vector3(0.06, 0, t[0] * 0.04))
+	# banquinho tombado
+	cilindro(solto, 0.2, 0.05, Vector3(2.55, 0.2, 2.75), cor(Color(0.46, 0.3, 0.18)), Vector3(0, 0.4, PI / 2.0))
+	for a in [0.0, 2.1, 4.2]:
+		caixa(solto, Vector3(0.42, 0.04, 0.04), Vector3(2.33, 0.2 + sin(a) * 0.13, 2.75 + cos(a) * 0.13), cor(Color(0.36, 0.23, 0.14)))
+	no.add_child(fundir(solto))
+	solto.free()
+	# entrada: a cortina, com a rua lá fora
+	placa(no, Vector2(1.0, 2.1), Vector3(-1.0 + 2.05, 1.05, 0.03), cor(Color(0.07, 0.08, 0.17), 1.0))
+	for l in [-1.0, 1.0]:
+		caixa(no, Vector3(0.3, 2.2, 0.08), Vector3(1.05 + l * 0.55, 1.1, 0.08), cor(Color(0.5, 0.2, 0.52), 0.8), Vector3(0, 0, l * 0.05))
+	# teias nos cantos
+	var teia := Image.create(64, 64, false, Image.FORMAT_RGBA8)
+	for i in 7:
+		var a := i * PI / 12.0
+		for r in 62:
+			teia.set_pixel(int(cos(a) * r), int(sin(a) * r), Color(0.85, 0.85, 0.95, 0.34))
+	for r in [14, 25, 37, 50]:
+		for i in 90:
+			var a := i * PI / 180.0
+			var q: float = r * (1.0 - 0.09 * absf(sin(a * 6.0)))
+			teia.set_pixel(int(cos(a) * q), int(sin(a) * q), Color(0.85, 0.85, 0.95, 0.3))
+	var mt := StandardMaterial3D.new()
+	mt.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mt.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mt.cull_mode = BaseMaterial3D.CULL_DISABLED
+	mt.albedo_texture = ImageTexture.create_from_image(teia)
+	placa(no, Vector2(1.5, 1.5), Vector3(-3.03, 2.75, 0.09), mt)
+	placa(no, Vector2(1.1, 1.1), Vector3(3.23, 2.9, 0.09), mt, Vector3(0, PI, 0))
+	# o que brilha
+	var mv := StandardMaterial3D.new()
+	mv.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	tela_ligada = placa(no, Vector2(0.42, 0.33), Vector3(2.3, 1.14, 0.715), mv)
+	luz_da_tela = placa(no, Vector2(2.4, 2.0), Vector3(2.3, 1.12, 0.78), halo(Color(0.45, 0.8, 1.0, 0.4)))
+	placa(no, Vector2(3.4, 2.6), Vector3(2.0, 0.04, 1.6), halo(Color(0.35, 0.6, 1.0, 0.24)), Vector3(-PI / 2.0, 0, 0))
+	cristal = bola(no, 0.17, Vector3(0, 0.74, 2.75), StandardMaterial3D.new())
+	var mc: StandardMaterial3D = cristal.material_override
+	mc.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mc.albedo_color = Color(0.4, 0.36, 0.62)
+	brilho_cristal = placa(no, Vector2(1.4, 1.4), Vector3(0, 0.76, 2.95), halo(Color(0.7, 0.5, 1.0, 0.28)))
+	luzes_da_sala["tenda"] = [[Vector3(2.2, 1.3, 1.5), Color(0.45, 0.8, 1.0) * 1.1], [Vector3(0, 0.9, 2.9), Color(0.7, 0.5, 1.0) * 0.5]]
+	lista.append(Rect2(1.65, 0.0, 1.6, 0.95))
+	lista.append(Rect2(-3.3, 0.0, 1.2, 0.85))
+	lista.append(Rect2(-3.4, 2.1, 0.85, 0.85))
+	lista.append(Rect2(2.05, 2.5, 0.7, 0.5))
+	lista.append(Rect2(-1.95, 1.15, 0.4, 0.4))
+	lista.append(Rect2(-0.55, 2.2, 1.1, 1.1))
+	lista.append(Rect2(-0.36, 1.1, 0.72, 0.7))
+	return no
+
+
+## Liga e falha: chamado a cada quadro com o tempo em segundos.
+func piscar(t: float, dentro: bool) -> void:
+	var mau := sin(t * 23.0) * sin(t * 7.1) + sin(t * 3.3) * 0.6
+	if not dentro and letra_fraca:
+		letra_fraca.visible = mau > -0.25
+		brilho_fraco.visible = mau > -0.7
+	if dentro and tela_ligada:
+		var f := 1.0 if fmod(t, 5.3) > 0.5 else (0.25 + 0.75 * float(sin(t * 60.0) > 0.0))
+		f *= 0.88 + 0.12 * sin(t * 31.0)
+		(tela_ligada.material_override as StandardMaterial3D).albedo_color = Color(0.5, 0.86, 1.0) * f
+		luz_da_tela.scale = Vector3.ONE * (0.75 + 0.25 * f)
+		luzes_da_sala["tenda"][0][1] = Color(0.45, 0.8, 1.0) * 1.1 * f
 
 
 func _placa_agencia(onde: Transform3D) -> void:

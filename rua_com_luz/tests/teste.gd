@@ -673,11 +673,50 @@ func investigar(h: Historia, id: String) -> void:
 	if Fase1.PAPEIS.has(id):
 		await aguardar(func(): return h.get_children().any(func(n): return n is Documento and n._fechar))
 		var doc: Documento = h.get_children().filter(func(n): return n is Documento)[0]
-		doc.marcar((int(Fase1.PAPEIS[id]["certa"]) + 1) % 4)
+		doc.marcar((int(Fase1.PAPEIS[id]["certa"]) + 1) % doc.linhas.size())
 		ok(not doc.resolvido, "história: linha errada não vale em %s" % id)
 		doc.marcar(int(Fase1.PAPEIS[id]["certa"]))
 		await esperar(3)
 		doc._sair()
+	await esperar(4)
+	await aguardar(func(): return jogo.pode_agir() and not h._ocupado)
+
+
+func computador(h: Historia) -> void:
+	await aguardar(func(): return jogo.pode_agir() and not h._ocupado)
+	ok(caminhar(h, "computador"), "história: chega ao computador da Zaíra")
+	h.agir()
+	await aguardar(func(): return h.get_children().any(func(n): return n is Computador))
+	var c: Computador = h.get_children().filter(func(n): return n is Computador)[0]
+	c.consultar()
+	ok(c.linhas_na_tela().size() > 6, "história: o computador responde")
+	c.sair()
+	await esperar(4)
+	await aguardar(func(): return jogo.pode_agir() and not h._ocupado)
+
+
+## Senta na tenda e liga até "quantas" provas, errando a primeira.
+func pensar(h: Historia, quantas: int) -> void:
+	await aguardar(func(): return jogo.pode_agir() and not h._ocupado)
+	ok(caminhar(h, "pensar"), "história: chega à almofada")
+	h.agir()
+	await aguardar(func(): return h.get_children().any(func(n): return n is Mente))
+	var m: Mente = h.get_children().filter(func(n): return n is Mente)[0]
+	for i in quantas:
+		await aguardar(func(): return m.atual != "" or (m.pendentes.is_empty() and m._t > 2.0))
+		if m.atual == "":
+			break
+		var certo: String = Mente.LIGACOES[m.atual][1]
+		var antes := m.feitas.size()
+		m.ligar("na" if certo != "na" else "lista")
+		if m.feitas.size() != antes:
+			ok(false, "história: ligação errada não vale")
+		m.ligar(certo)
+	await esperar(4)
+	if quantas > 20:
+		await aguardar(func(): return m.completo)
+		ok(m.completo, "história: o grafo se completa")
+	m.sair()
 	await esperar(4)
 	await aguardar(func(): return jogo.pode_agir() and not h._ocupado)
 
@@ -719,6 +758,14 @@ func historia() -> void:
 			return
 		h.comecar()
 		await aguardar(func(): return jogo.pode_agir())
+		ok(jogo._trilha == "ultima_ficha", "música: o Modo História tem a sua")
+		jogo.ligar_musica(false)
+		ok(jogo._musica.stream_paused, "música: desliga")
+		var aj := ConfigFile.new()
+		aj.load(jogo.ARQ_AJUSTES)
+		ok(aj.get_value("som", "musica") == false, "música: a escolha fica salva")
+		jogo.ligar_musica(true)
+		ok(not jogo._musica.stream_paused, "música: liga de novo")
 		await investigar(h, "p_agencia")
 		ok(h.lugar == "rua", "história: a agência só abre na hora certa")
 		for id in ["tiao", "folheto", "cartaz"]:
@@ -754,6 +801,17 @@ func historia() -> void:
 		caminhar(h, "folheto")
 		await aguardar(func(): return h.fase._largou and jogo.pode_agir())
 		await investigar(h, "cracha")
+		ok(h.fase.etapa == Fase1.PENSAR and h.clareza < 100.0, "história: com o crachá, é hora de pensar (clareza %d)" % h.clareza)
+		await investigar(h, "p_tenda")
+		ok(h.lugar == "tenda", "história: entra na tenda da Zaíra")
+		await computador(h)
+		for id in ["Olhar o retrato", "Ver a carta no chão", "Olhar a bola de cristal"]:
+			await investigar(h, id)
+		await pensar(h, 4)
+		ok(h.fase.etapa == Fase1.PENSAR and h.grafo.size() == 4 and h.clareza == 100.0, "história: sai no meio do raciocínio e ele fica guardado")
+		await pensar(h, 99)
+		ok(h.fase.etapa == Fase1.CONTAR and h.grafo.size() == Fase1.TOTAL, "história: %d provas ligadas mostram o caminho do dado" % h.grafo.size())
+		await investigar(h, "sai")
 		await investigar(h, "p_casa")
 		ok(caminhar(h, "lourdes"), "história: volta à Dona Lourdes")
 		h.agir()

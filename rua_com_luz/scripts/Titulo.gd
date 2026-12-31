@@ -66,6 +66,10 @@ func _ready() -> void:
 	rodape.add_theme_constant_override("outline_size", 4)
 	ui.add_child(rodape)
 
+	var som := Jogo.botao_musica()
+	som.position = Vector2(6, 6)
+	ui.add_child(som)
+
 	_janela = PanelContainer.new()
 	_janela.position = Vector2(90, 60)
 	_janela.custom_minimum_size = Vector2(460, 0)
@@ -166,9 +170,9 @@ func _mostrar(titulo: String, texto: String) -> void:
 func _como_jogar() -> void:
 	_mostrar("Como jogar",
 		"• Na Academia, toque numa foto do quadro para escolher o caso. São %d casos, incluindo golpes com inteligência artificial.
-• Andar: A/D ou setas (no celular, botões < e >).\n• Investigar e conversar: E, Espaço ou clique no balão que aparece.\n• Escolhas: clique ou use as teclas 1, 2, 3.\n• Caderno de pistas: Tab. Tudo o que você aprende fica anotado lá.\n• Na lupa e no \"Atue rapidamente\", use o mouse ou o toque.\n\nEm cada caso você investiga um golpe ou incidente com dados pessoais e ajuda as pessoas a agir certo. No fim, você recebe um relatório com nota, percentual de acertos e um resumo para revisar. Cada pergunta conta: o percentual considera só o acerto de primeira." % Jogo.casos.size())
+• Andar: A/D ou setas (no celular, botões < e >).\n• Investigar e conversar: E, Espaço ou clique no balão que aparece.\n• Escolhas: clique ou use as teclas 1, 2, 3.\n• Música: tecla M ou o botão no canto da tela inicial.\n• Caderno de pistas: Tab. Tudo o que você aprende fica anotado lá.\n• Na lupa e no \"Atue rapidamente\", use o mouse ou o toque.\n\nEm cada caso você investiga um golpe ou incidente com dados pessoais e ajuda as pessoas a agir certo. No fim, você recebe um relatório com nota, percentual de acertos e um resumo para revisar. Cada pergunta conta: o percentual considera só o acerto de primeira." % Jogo.casos.size())
 
 
 func _sobre() -> void:
 	_mostrar("Sobre o jogo",
-		"Detetive LGPD é um jogo educativo sobre vazamento de dados, golpes digitais e a Lei Geral de Proteção de Dados (LGPD).\n\n" + str(Jogo.CASOS_BASE[2]["fonte"]) + "\n\n" + str(Jogo.CASOS_BASE[3]["fonte"]) + "\n\nA Horizonte Saúde, a Clínica Horizonte, Nova Aurora e todas as pessoas do jogo são fictícias.\n\nPersonagens em pixel art gerados com PixelLab. Pessoas em 3D do Modo História: Microsoft Rocketbox, © 2020 Microsoft, licença MIT, modificadas. Feito com Godot Engine 4.3.")
+		"Detetive LGPD é um jogo educativo sobre vazamento de dados, golpes digitais e a Lei Geral de Proteção de Dados (LGPD).\n\n" + str(Jogo.CASOS_BASE[2]["fonte"]) + "\n\n" + str(Jogo.CASOS_BASE[3]["fonte"]) + "\n\nA Horizonte Saúde, a Clínica Horizonte, Nova Aurora e todas as pessoas do jogo são fictícias.\n\nPersonagens em pixel art gerados com PixelLab. Pessoas em 3D do Modo História: Microsoft Rocketbox, © 2020 Microsoft, licença MIT, modificadas. Músicas \"The Late Shift\" e \"A Última Ficha\" criadas com IA pelo autor do jogo. Feito com Godot Engine 4.3.")

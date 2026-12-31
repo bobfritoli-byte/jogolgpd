@@ -45,6 +45,9 @@ const ROTEIROS := [
 	"res://casos/caso08.gd", "res://casos/caso09.gd", "res://casos/caso10.gd", "res://casos/caso11.gd",
 ]
 const ARQ_PARTICIPANTE := "user://participante.cfg"
+const ARQ_AJUSTES := "user://ajustes.cfg"
+## Músicas em arquivo e o volume em que cada uma toca.
+const TRILHAS := {"fundo": -12.0, "ultima_ficha": -7.0}
 
 var caso := 2
 ## Todos os casos: id -> dados (título, início, máximos, nomes, fonte, epílogo...)
@@ -74,6 +77,12 @@ var _proximo_player := 0
 var _vez_do_passo := 0
 var _chuva: AudioStreamPlayer
 var _musica: AudioStreamPlayer
+var _trilha := "fundo"
+var _trilha_tw: Tween
+## Preferência da pessoa, salva no aparelho. Muda com o botão ou com a tecla M.
+var musica_ligada := true
+var _fundo_calado := false
+signal musica_mudou
 
 
 func _ready() -> void:
@@ -474,6 +483,75 @@ func som(nome: String, volume_db := 0.0) -> void:
 	p.play()
 
 
+## Troca a música de fundo (nome de um arquivo em assets/musica), com passagem suave.
+func trilha(nome: String) -> void:
+	if nome == _trilha or not ResourceLoader.exists("res://assets/musica/%s.ogg" % nome):
+		return
+	_trilha = nome
+	var nova: AudioStream = load("res://assets/musica/%s.ogg" % nome)
+	nova.loop = true
+	if _trilha_tw:
+		_trilha_tw.kill()
+	_trilha_tw = create_tween()
+	if _musica.playing:
+		_trilha_tw.tween_property(_musica, "volume_db", -45.0, 0.5)
+	_trilha_tw.tween_callback(func():
+		_musica.stream = nova
+		_musica.volume_db = TRILHAS.get(nome, -12.0)
+		_musica.play()
+		_aplicar_musica())
+
+
+## Abaixa ou levanta a música sem trocar: dentro de casa, nas conversas.
+func volume_trilha(menos_db: float, tempo := 0.8) -> void:
+	if _trilha_tw and _trilha_tw.is_running():
+		await _trilha_tw.finished
+	_trilha_tw = create_tween()
+	_trilha_tw.tween_property(_musica, "volume_db", TRILHAS.get(_trilha, -12.0) - menos_db, tempo)
+
+
+func ligar_musica(sim: bool) -> void:
+	musica_ligada = sim
+	_aplicar_musica()
+	var cf := ConfigFile.new()
+	cf.load(ARQ_AJUSTES)
+	cf.set_value("som", "musica", sim)
+	cf.save(ARQ_AJUSTES)
+	musica_mudou.emit()
+
+
+## A perseguição tem música própria e cala a de fundo enquanto corre.
+func calar_fundo(sim: bool) -> void:
+	_fundo_calado = sim
+	_aplicar_musica()
+
+
+## Pausa em vez de emudecer um canal: na web, emudecer um canal calava tudo.
+func _aplicar_musica() -> void:
+	_musica.stream_paused = _fundo_calado or not musica_ligada
+	for m in get_tree().get_nodes_in_group("musica"):
+		m.stream_paused = not musica_ligada
+
+
+## Botão pronto de ligar e desligar a música, para qualquer tela.
+func botao_musica(tam := 10) -> Button:
+	var b := Button.new()
+	b.focus_mode = Control.FOCUS_NONE
+	b.add_theme_font_size_override("font_size", tam)
+	var pinta := func(): b.text = "Música: sim" if musica_ligada else "Música: não"
+	pinta.call()
+	b.pressed.connect(func(): ligar_musica(not musica_ligada))
+	musica_mudou.connect(pinta)
+	b.tree_exiting.connect(func(): musica_mudou.disconnect(pinta))
+	return b
+
+
+func _unhandled_key_input(ev: InputEvent) -> void:
+	if ev is InputEventKey and ev.pressed and not ev.echo and ev.physical_keycode == KEY_M:
+		ligar_musica(not musica_ligada)
+		aviso("Música ligada" if musica_ligada else "Música desligada")
+
+
 ## Passo no piso dado: "madeira", "piso", "calcada", "asfalto" ou "poca". Cada um
 ## tem quatro variações e muda um pouco de tom, para não soar repetido.
 func passo(piso: String, volume_db := 0.0) -> void:
@@ -488,6 +566,7 @@ func ambiente(chuva_db: float, musica := true) -> void:
 	_chuva.volume_db = chuva_db
 	if musica and not _musica.playing:
 		_musica.play()
+		_aplicar_musica()
 
 
 func _wav(a: PackedFloat32Array, taxa := 22050, loop := false) -> AudioStreamWAV:
@@ -569,6 +648,8 @@ func _criar_sons() -> void:
 		v += sin(TAU * 131.25 * t) * 0.12 * (1.0 - lfo1 * 0.5)
 		v += sin(TAU * 196.875 * t) * 0.05 * lfo2
 		m[i] = v * 0.22
+	var ajustes := ConfigFile.new()
+	musica_ligada = ajustes.load(ARQ_AJUSTES) != OK or bool(ajustes.get_value("som", "musica", true))
 	_musica = AudioStreamPlayer.new()
 	_musica.stream = _wav(m, taxa, true)
 	_musica.volume_db = -6.0
@@ -588,6 +669,8 @@ func _criar_sons() -> void:
 	_sons["erro"] = _tom([220, 150], 0.11, "quadrada", 0.3)
 	_sons["anotar"] = _tom([523, 659, 784], 0.07, "seno", 0.35)
 	_sons["vitoria"] = _tom([523, 659, 784, 1046], 0.13, "seno", 0.4)
+	_sons["gota"] = _tom([1750, 980], 0.03, "seno", 0.35)
+	_sons["sino"] = _tom([1318, 1046, 880], 0.5, "seno", 0.28)
 	var porta := PackedFloat32Array()
 	var f := 0.0
 	for i in int(taxa * 0.35):

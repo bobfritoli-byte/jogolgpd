@@ -4,7 +4,7 @@ extends RefCounted
 ## a ordem das coisas. Pessoas, empresas e o órgão são inventados; o que aconteceu
 ## de verdade está em REAL, com as fontes.
 
-enum {CHEGAR, CASA, AGENCIA, PERMISSAO, ENTREGAR, AVISO, VOLTAR, CONTAR, FIM}
+enum {CHEGAR, CASA, AGENCIA, PERMISSAO, ENTREGAR, AVISO, VOLTAR, PENSAR, CONTAR, FIM}
 
 const TOTAL := 12
 const ESSENCIAIS := {CASA: ["boleto", "bloco", "extrato"], AVISO: ["rascunho", "postit"]}
@@ -103,6 +103,8 @@ func objetivo() -> String:
 			return "Descubra o que a agência não contou (%d de 2)" % _tem(AVISO)
 		VOLTAR:
 			return "Pegue o que o sujeito deixou cair" if h._capuz.get("foge", false) or _largou else "Volte à casa da Dona Lourdes"
+		PENSAR:
+			return "Sente e junte as provas" if h.lugar == "tenda" else "Vá à tenda da Zaíra juntar as provas"
 		CONTAR:
 			return "Conte a verdade à Dona Lourdes"
 	return "Fase concluída"
@@ -121,21 +123,25 @@ func alvo(lugar: String) -> Vector3:
 		VOLTAR:
 			if _largou:
 				return CRACHA if lugar == "rua" else Vector3.INF
+		PENSAR:
+			destino = "tenda"
 	if etapa >= FIM:
 		return Vector3.INF
 	if lugar == "rua":
-		return h.rua.portas["sobrados" if destino == "casa" else "cambio"]
+		return h.rua.portas[{"casa": "sobrados", "agencia": "cambio", "tenda": "tenda"}[destino]]
 	if lugar != destino:
-		return Vector3(-4.5, 0, 0.4) if lugar == "casa" else Vector3(5.2, 0, 0.4)
+		return {"casa": Vector3(-4.5, 0, 0.4), "agencia": Vector3(5.2, 0, 0.4), "tenda": Vector3(1.05, 0, 0.35)}[lugar]
 	if etapa in [CASA, AVISO]:
 		return Vector3.INF  # procurar é a graça
-	return LOURDES if lugar == "casa" else CELIA
+	return {"casa": LOURDES, "agencia": CELIA, "tenda": ALMOFADA}[lugar]
 
 
 const LOURDES := Vector3(-1.5, 0.0, 1.45)
 const CELIA := Vector3(1.9, 0.0, 1.9)
+const ALMOFADA := Vector3(0, 0.45, 1.45)
 const CRACHA := Vector3(0.9, 0.05, -108.6)
 var _largou := false
+var tenda_vista := false
 
 
 func pontos(lugar: String) -> Array:
@@ -145,6 +151,7 @@ func pontos(lugar: String) -> Array:
 			l = [
 				{"id": "p_casa", "pos": h.rua.portas["sobrados"], "texto": "Entrar na casa", "acao": h.entrar.bind("casa"), "alto": 1.7},
 				{"id": "p_agencia", "pos": h.rua.portas["cambio"], "texto": "Entrar na agência", "acao": _porta_agencia, "alto": 1.7},
+				{"id": "p_tenda", "pos": h.rua.portas["tenda"], "texto": "Entrar na tenda", "acao": h.entrar.bind("tenda"), "alto": 1.7},
 				{"id": "tiao", "boneco": "tiao", "sentado": true, "vira": Vector3(-1, 0, 0), "pos": Vector3(6.95, 0.12, -107.0), "texto": "Falar com o Tião", "acao": _tiao, "alto": 1.5, "raio": 2.0},
 				_papel("folheto", Vector3(-5.9, 0.18, -112.5), "Ver o folheto"),
 				_papel("cartaz", Vector3(-5.24, 1.15, -120.2), "Ler o cartaz"),
@@ -186,7 +193,46 @@ func pontos(lugar: String) -> Array:
 				_olhar(Vector3(-5.3, 1.0, 1.25), "Usar o totem", ["Senha P-1.043. Estão chamando a 12.", "Vou direto ao balcão. Privilégio de quem tem cabelo branco."]),
 				_olhar(Vector3(3.6, 0.3, 1.8), "Olhar a lixeira", ["Copos descartáveis e um manual de proteção de dados. Ainda no plástico."]),
 			]
+		"tenda":
+			l = [
+				{"id": "sai", "pos": Vector3(1.05, 0, 0.25), "texto": "Sair para a rua", "acao": h.entrar.bind("rua"), "alto": 2.0, "raio": 1.2},
+				{"id": "pensar", "pos": ALMOFADA, "texto": "Sentar e pensar no caso", "acao": _pensar, "alto": 0.5, "raio": 1.6},
+				{"id": "computador", "pos": Vector3(2.3, 1.0, 0.95), "texto": "Mexer no computador", "acao": _computador, "alto": 0.75},
+				_olhar(Vector3(0, 0.74, 2.75), "Olhar a bola de cristal", ["Só vejo um velho de cachecol. De cabeça para baixo.", "Ela dizia que a bola não mostra o futuro. Mostra quem está olhando."]),
+				_olhar(Vector3(-0.95, 1.6, 0.1), "Olhar o retrato", ["Zaíra. Tirei esta foto no dia em que ela acertou o meu horóscopo e errou o bolo.", "Desculpe a demora. Eu passo na porta toda semana. Entrar é que é difícil."]),
+				_olhar(Vector3(-2.7, 0.8, 0.8), "Ver os livros", ["O caderno de consultas dela. Todas as páginas de nomes foram arrancadas.", "\"Segredo de cliente não é herança\", ela dizia. Entendia mais de LGPD que muita empresa."]),
+				_olhar(Vector3(-2.95, 0.6, 2.4), "Ver a cadeira coberta", ["A cadeira dos clientes. Cobri eu mesmo, no dia seguinte."]),
+				_olhar(Vector3(1.5, 0.05, 3.1), "Ver a carta no chão", ["O Eremita. Um velho sozinho com uma lanterna.", "Muito engraçado, Zaíra."]),
+			]
 	return l
+
+
+## Computador da Zaíra, ligado desde sempre.
+func _computador() -> void:
+	await _falar([["Detetive", "Eu pago a conta de luz deste lugar até hoje. Nunca tive coragem de desligar."]])
+	var c := Computador.new()
+	h.add_child(c)
+	c.abrir()
+	await c.fechou
+
+
+func _pensar() -> void:
+	var completo: bool = await h.pensar()
+	if completo and etapa == PENSAR:
+		Jogo.liberar()
+		await h.aparicao(true)
+		await _falar([
+			["Narrador", "Cheiro de canela e de vela apagada."],
+			["Zaíra", "Viu? As cartas nunca adivinharam nada. Era só juntar as pontas."],
+			["Detetive", "Senta comigo mais um pouco."],
+			["Zaíra", "Vai, velho. A sopa da Lourdes está esfriando."],
+		])
+		await h.aparicao(false)
+		Jogo.bloquear()
+	await h.acordar()
+	if completo and etapa == PENSAR:
+		_avancar(CONTAR)
+		await _falar([["Detetive", "Agora eu tenho a história inteira. Falta contar para quem mais precisa ouvir."]])
 
 
 func _papel(id: String, pos: Vector3, texto: String) -> Dictionary:
@@ -222,8 +268,11 @@ func _examinar(id: String) -> void:
 			["Detetive", "Guarde essa folha, moça. Ela vai precisar falar por muita gente. Preciso contar isso à Dona Lourdes."],
 		])
 	elif id == "cracha" and etapa == VOLTAR:
-		_avancar(CONTAR)
-		await _falar([["Detetive", "conveniado07. O acesso do bilhete, a empresa do boleto. Agora eu tenho a história inteira."]])
+		_avancar(PENSAR)
+		await _falar([
+			["Detetive", "conveniado07. O acesso do bilhete, a empresa do boleto. Tenho todas as peças e nenhuma imagem."],
+			["Detetive", "Quando é assim, só tem um lugar onde eu consigo pensar. No fim da rua, depois da banca. A tenda da Zaíra."],
+		])
 
 
 # ---------------------------------------------------------------- cenas
@@ -240,6 +289,14 @@ func abertura() -> void:
 func entrou(lugar: String) -> void:
 	if lugar == "rua" and etapa == VOLTAR and not _largou:
 		h.por_capuz(109.0, 0.9)
+	if lugar == "tenda" and not tenda_vista:
+		tenda_vista = true
+		await _falar([
+			["Narrador", "Zaíra, tarô. Metade do letreiro ainda acende."],
+			["Detetive", "Ela lia a vida de todo mundo nas cartas. Menos a nossa."],
+			["Detetive", "Quando ela morreu, a gente já nem era mais casado. Ninguém avisa que dói do mesmo jeito."],
+			["Detetive", "Aqui eu ainda consigo pensar. Deve ser o silêncio. Ou ela."],
+		])
 
 
 func capuz_viu() -> void:
@@ -257,6 +314,7 @@ func capuz_viu() -> void:
 
 
 func _orelhao() -> void:
+	await _falar([["Detetive", "Achei uma ficha no fundo do bolso. A última."]])
 	Jogo.som("telefone", -4.0)
 	await _falar([
 		["Voz no telefone", "Parabéns! O senhor foi sorteado! Para receber o prêmio, confirme o seu CPF e a data de nascimento..."],

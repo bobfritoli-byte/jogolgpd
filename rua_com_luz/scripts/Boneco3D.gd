@@ -9,11 +9,12 @@ extends Node3D
 signal pisou
 
 const PASTA := "res://assets/gente/"
-const MULHERES := ["lourdes", "celia", "pedestre_a"]
+const MULHERES := ["lourdes", "celia", "pedestre_a", "zaira"]
 ## [luz geral, luz de cima, direção de onde ela vem]
 const AMBIENTES := {
 	"rua": [Color(0.36, 0.38, 0.56), Color(0.42, 0.46, 0.66), Vector3(0.3, 0.9, 0.35)],
 	"casa": [Color(0.62, 0.57, 0.52), Color(0.38, 0.33, 0.27), Vector3(-0.2, 0.75, 0.6)],
+	"tenda": [Color(0.20, 0.17, 0.27), Color(0.16, 0.12, 0.22), Vector3(-0.3, 0.8, 0.5)],
 	"agencia": [Color(0.66, 0.7, 0.74), Color(0.4, 0.42, 0.42), Vector3(0.1, 0.9, 0.5)],
 }
 
@@ -22,6 +23,7 @@ static var _acervo := {}          # "m" e "f": [biblioteca de animações, medid
 static var _sombreador: Shader
 
 var sentado := false
+var pensando := false             # sentado, mão no queixo e olhos fechados
 var falando := false
 var rumo := 0.0
 var fase := 0.0                   # posição no ciclo da caminhada, de 0 a 1
@@ -159,6 +161,47 @@ func _expressao() -> void:
 				_esq.set_bone_pose_position(o, _esq.get_bone_rest(o).origin + pai.inverse() * Vector3(0, mm[parte] * 0.001, 0))
 
 
+## Fecha (1) ou abre (0) os olhos.
+func fechar_olhos(quanto: float) -> void:
+	for l in ["R", "L"]:
+		var o := _esq.find_bone("Bip01 " + l + "EyeBlinkTop")
+		if o >= 0:
+			var pai := _esq.get_bone_global_rest(_esq.get_bone_parent(o)).basis
+			_esq.set_bone_pose_position(o, _esq.get_bone_rest(o).origin + pai.inverse() * Vector3(0, lerpf(-0.0042, -0.0125, quanto), 0))
+
+
+## Vira aparição: luz azulada que se soma à cena. forca de 0 a 1.
+func assombrar(forca: float) -> void:
+	var m := _esq.find_children("*", "MeshInstance3D", true, false)[0] as MeshInstance3D
+	if not m.material_override.has_meta("alma"):
+		var sh := Shader.new()
+		sh.code = """
+shader_type spatial;
+render_mode unshaded, blend_add, depth_draw_always, shadows_disabled;
+uniform sampler2D pele : source_color, filter_linear_mipmap;
+uniform float forca = 0.0;
+varying float alto;
+varying float beira;
+void vertex() {
+	alto = (MODEL_MATRIX * vec4(VERTEX, 1.0)).y;
+	beira = 1.0 - abs(normalize(MODELVIEW_NORMAL_MATRIX * NORMAL).z);
+}
+void fragment() {
+	vec4 c = texture(pele, UV);
+	if (c.a < 0.45 || (c.r > 0.35 && c.b < c.r * 0.35)) discard;  // o brinco vazaria pela testa
+	float some = smoothstep(0.15, 1.05, alto);
+	float onda = 0.85 + 0.15 * sin(alto * 60.0 - TIME * 5.0);
+	ALBEDO = (c.rgb * vec3(0.75, 0.8, 1.25) + beira * beira * vec3(0.35, 0.25, 0.8)) * some * onda * forca;
+}
+"""
+		var alma := ShaderMaterial.new()
+		alma.shader = sh
+		alma.set_meta("alma", true)
+		alma.set_shader_parameter("pele", load(PASTA + _quem + ".png"))
+		m.material_override = alma
+	(m.material_override as ShaderMaterial).set_shader_parameter("forca", forca)
+
+
 func _por_celular() -> void:
 	var presa := BoneAttachment3D.new()
 	presa.bone_name = "Bip01 R Hand"
@@ -247,7 +290,9 @@ func mover(dt: float, vel: float, dir := Vector3.ZERO) -> void:
 
 
 func _escolher(vel: float, girando: bool, dt: float) -> void:
-	if sentado:
+	if pensando:
+		_tocar("pensar", 0.6)
+	elif sentado:
 		var tipo := "sentado_fala" if falando else ("sentado" if _medidas.has("sentado") else "celular")
 		_tocar(tipo, 0.5)
 	elif _medidas.has("correr") and vel > (2.2 if _tocando == "correr" else 2.6):

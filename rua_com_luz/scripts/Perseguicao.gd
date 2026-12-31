@@ -145,7 +145,7 @@ func _ready() -> void:
 
 
 func _exit_tree() -> void:
-	Jogo._musica.stream_paused = false
+	Jogo.calar_fundo(false)
 
 
 # ---------------------------------------------------------------- cenário
@@ -236,6 +236,7 @@ func _criar_som() -> void:
 		v += rng.randf_range(-1.0, 1.0) * exp(-90.0 * s) * 0.15
 		b.append(v * minf(1.0, s * 800.0))
 	_musica = AudioStreamPlayer.new()
+	_musica.add_to_group("musica")
 	_musica.stream = Jogo._wav(b, taxa, true)
 	_musica.volume_db = -11.0
 	add_child(_musica)
@@ -288,10 +289,11 @@ func comecar() -> void:
 	_painel.queue_free()
 	_painel = null
 	get_viewport().gui_release_focus()
-	Jogo._musica.stream_paused = true
+	Jogo.calar_fundo(true)
 	Jogo.som("moto", -10.0)
 	_motor.play()
 	_musica.play()
+	Jogo._aplicar_musica()
 	correndo = true
 	resmungar("inicio", 1.0, true)
 

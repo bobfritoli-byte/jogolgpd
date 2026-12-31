@@ -5,12 +5,16 @@ extends CanvasLayer
 ## Dados: titulo, linhas, certa (índice), nota [título, texto], cor, foto (opcional).
 
 signal fechado
+signal gastou(quanto: float)
 
 var linhas: Array = []            # botões das linhas
 var resolvido := false
 var _d: Dictionary
 var _dica: Label
 var _fechar: Button
+var clareza := -1.0               # menos de zero: este caso não usa clareza
+var _usar: Button
+var _t := 0.0
 
 
 func abrir(d: Dictionary, ja := false) -> void:
@@ -58,6 +62,14 @@ func abrir(d: Dictionary, ja := false) -> void:
 	_dica = _rotulo("Toque na linha que chama a atenção.", 11, Color(0.3, 0.26, 0.34))
 	_dica.custom_minimum_size = Vector2(366, 30)
 	v.add_child(_dica)
+	if clareza >= 0.0 and not ja:
+		_usar = Button.new()
+		_usar.add_theme_font_size_override("font_size", 11)
+		_usar.pressed.connect(usar_clareza)
+		v.add_child(_usar)
+		_botao_clareza()
+		if clareza < 35.0:
+			_dica.text = "As letras estão dançando. Preciso parar e pensar um pouco... na tenda da Zaíra."
 	_fechar = Button.new()
 	_fechar.text = "Guardar no caderno"
 	_fechar.pressed.connect(_sair)
@@ -96,19 +108,64 @@ func _rotulo(texto: String, tam: int, c: Color) -> Label:
 	return l
 
 
+func _botao_clareza() -> void:
+	_usar.text = "Usar clareza: descarta duas linhas (−25)"
+	_usar.disabled = clareza < 25.0
+
+
+func _gastar(quanto: float) -> void:
+	if clareza >= 0.0:
+		clareza = maxf(0.0, clareza - quanto)
+		gastou.emit(quanto)
+		_botao_clareza()
+
+
+## Risca duas linhas que não importam.
+func usar_clareza() -> void:
+	if resolvido or clareza < 25.0:
+		return
+	_gastar(25.0)
+	Jogo.som("acerto", -8.0)
+	var restam := range(linhas.size()).filter(func(i): return i != int(_d["certa"]) and not linhas[i].disabled)
+	for i in restam.slice(0, 2):
+		linhas[i].disabled = true
+		linhas[i].modulate.a = 0.35
+	_usar.visible = false
+
+
+## Com pouca clareza, as letras se embaralham aos olhos dele.
+func _process(dt: float) -> void:
+	_t -= dt
+	if _d.is_empty() or clareza < 0.0 or _t > 0.0:
+		return
+	_t = 0.45
+	for i in linhas.size():
+		var txt: String = _d["linhas"][i]
+		if clareza < 35.0 and not resolvido:
+			for k in txt.length():
+				if k > 0 and txt[k] != " " and randf() < 0.13:
+					txt[k] = "·"
+		if linhas[i].text != txt:
+			linhas[i].text = txt
+
+
 func marcar(i: int) -> void:
-	if resolvido:
+	if resolvido or linhas[i].disabled:
 		return
 	if i == int(_d["certa"]):
 		Jogo.som("acerto")
 		_acertar()
 	else:
 		Jogo.som("erro", -6.0)
+		_gastar(10.0)
 		_dica.text = _d.get("erradas", {}).get(i, ["Isso não me diz muita coisa...", "Normal até demais. Tem algo pior aqui.", "Não. Olhe de novo, velho."][i % 3])
 
 
 func _acertar() -> void:
 	resolvido = true
+	_t = 0.0
+	if _usar:
+		_usar.visible = false
 	for i in linhas.size():
 		linhas[i].disabled = true
 	var certo := _fundo_linha(Color(0.95, 0.3, 0.3, 0.2))

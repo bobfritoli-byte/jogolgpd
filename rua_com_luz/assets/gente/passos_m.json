@@ -43,6 +43,11 @@
   "metros": 0.0,
   "ciclo": true
  },
+ "pensar": {
+  "dur": 6.667,
+  "metros": 0.0,
+  "ciclo": true
+ },
  "celular": {
   "dur": 5.967,
   "metros": 0.0,

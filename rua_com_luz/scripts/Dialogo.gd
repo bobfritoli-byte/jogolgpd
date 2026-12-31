@@ -15,6 +15,7 @@ const PERSONAGENS := {
 	"Dona Lourdes": {"cor": Color(1.0, 0.72, 0.78), "imagem": "historia/lourdes"},
 	"Tião": {"cor": Color(0.62, 0.9, 0.7), "imagem": "historia/tiao"},
 	"Célia": {"cor": Color(0.95, 0.62, 0.62), "imagem": "historia/celia"},
+	"Zaíra": {"cor": Color(0.82, 0.62, 1.0), "imagem": "historia/zaira_rosto"},
 	"Voz no telefone": {"cor": Color(1.0, 0.38, 0.85), "pasta": ""},
 }
 const VELOCIDADE := 55.0

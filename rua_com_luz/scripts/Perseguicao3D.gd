@@ -95,7 +95,7 @@ func _ready() -> void:
 
 
 func _exit_tree() -> void:
-	Jogo._musica.stream_paused = false
+	Jogo.calar_fundo(false)
 
 
 # ---------------------------------------------------------------- montagem
@@ -262,10 +262,11 @@ func comecar() -> void:
 		return
 	_painel.queue_free()
 	get_viewport().gui_release_focus()
-	Jogo._musica.stream_paused = true
+	Jogo.calar_fundo(true)
 	Jogo.som("moto", -10.0)
 	_motor.play()
 	_musica.play()
+	Jogo._aplicar_musica()
 	correndo = true
 	resmungar("inicio", 1.0, true)
 
