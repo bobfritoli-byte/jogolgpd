@@ -341,7 +341,11 @@ func _colocar(novo: String, onde: Vector3, olha: Vector3) -> void:
 		_salas[s].visible = s == novo
 	_chuva.visible = novo == "rua"
 	# dentro de casa a música fica lá fora, mais baixa
-	Jogo.volume_trilha(0.0 if novo == "rua" else 8.0)
+	# e na tenda toca a da Zaíra, no radinho dela
+	if novo == "tenda":
+		Jogo.trilha("zaira")
+	else:
+		Jogo.trilha("ultima_ficha", 0.0 if novo == "rua" else 8.0)
 	_amb.fog_enabled = novo == "rua"
 	_amb.background_color = Color(0.045, 0.045, 0.11) if novo == "rua" else Color(0.03, 0.025, 0.04)
 	Jogo.ambiente(-16.0 if novo == "rua" else -26.0)
@@ -534,9 +538,11 @@ func aparicao(sim: bool) -> void:
 		_alma.mover(0.0, 0.0)
 		_gente["alma"] = _alma
 		Jogo.som("sino", -6.0)
+		Jogo.volume_trilha(9.0, 1.5)  # a música recua para ela falar
 		await create_tween().tween_method(_alma.assombrar, 0.0, 0.85, 1.8).finished
 	elif is_instance_valid(_alma):
 		await create_tween().tween_method(_alma.assombrar, 0.85, 0.0, 1.2).finished
+		Jogo.volume_trilha(0.0, 1.5)
 		_gente.erase("alma")
 		_alma.queue_free()
 

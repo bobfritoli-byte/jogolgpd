@@ -66,3 +66,4 @@ Desempenho em celular, volume dos passos e dificuldade da perseguição com joga
 - `scripts/Quadra3D.gd` (`tenda`), `Mente.gd` e `Computador.gd`: a tenda da Zaíra. `Mente.gd` é o grafo das provas (nós, ligações e textos ficam nas constantes do começo). A barra "Clareza" cai com erros, paga uma ajuda nos papéis e volta inteira ao pensar na tenda.
 - **Para ligar o jogo da Zaíra:** preencha `JOGO_DA_ZAIRA` no começo de `scripts/Computador.gd` com um endereço `https://` ou uma cena `res://`.
 - Música "A Última Ficha" (`assets/musica/ultima_ficha.ogg`) toca na rua e abaixa nos interiores. Botão "Música" na tela inicial e no jogo, ou tecla M.
+- Na tenda toca `assets/musica/zaira.ogg` (o mantra da Zaíra), no radinho dela. Cada lugar escolhe a sua em `Historia.gd`, com `Jogo.trilha(nome)`.

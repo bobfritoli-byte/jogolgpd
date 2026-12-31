@@ -200,7 +200,8 @@ func pontos(lugar: String) -> Array:
 				{"id": "computador", "pos": Vector3(2.3, 1.0, 0.95), "texto": "Mexer no computador", "acao": _computador, "alto": 0.75},
 				_olhar(Vector3(0, 0.74, 2.75), "Olhar a bola de cristal", ["Só vejo um velho de cachecol. De cabeça para baixo.", "Ela dizia que a bola não mostra o futuro. Mostra quem está olhando."]),
 				_olhar(Vector3(-0.95, 1.6, 0.1), "Olhar o retrato", ["Zaíra. Tirei esta foto no dia em que ela acertou o meu horóscopo e errou o bolo.", "Desculpe a demora. Eu passo na porta toda semana. Entrar é que é difícil."]),
-				_olhar(Vector3(-2.7, 0.8, 0.8), "Ver os livros", ["O caderno de consultas dela. Todas as páginas de nomes foram arrancadas.", "\"Segredo de cliente não é herança\", ela dizia. Entendia mais de LGPD que muita empresa."]),
+				_olhar(Vector3(-2.5, 0.75, 0.85), "Ouvir o radinho", ["A fita que ela gravou. Um mantra para ter cuidado com a inteligência artificial.", "Na época, todo mundo riu. Hoje a máquina escreve, fala e até imita a voz da gente.", "Eu nunca troquei a pilha deste rádio. Prefiro não pensar nisso."]),
+				_olhar(Vector3(-3.0, 0.8, 0.8), "Ver os livros", ["O caderno de consultas dela. Todas as páginas de nomes foram arrancadas.", "\"Segredo de cliente não é herança\", ela dizia. Entendia mais de LGPD que muita empresa."]),
 				_olhar(Vector3(-2.95, 0.6, 2.4), "Ver a cadeira coberta", ["A cadeira dos clientes. Cobri eu mesmo, no dia seguinte."]),
 				_olhar(Vector3(1.5, 0.05, 3.1), "Ver a carta no chão", ["O Eremita. Um velho sozinho com uma lanterna.", "Muito engraçado, Zaíra."]),
 			]
@@ -291,6 +292,8 @@ func entrou(lugar: String) -> void:
 		h.por_capuz(109.0, 0.9)
 	if lugar == "tenda" and not tenda_vista:
 		tenda_vista = true
+		if Jogo.musica_ligada:
+			Jogo.aviso("Tocando agora: o mantra da Zaíra", Color(0.82, 0.62, 1.0))
 		await _falar([
 			["Narrador", "Zaíra, tarô. Metade do letreiro ainda acende."],
 			["Detetive", "Ela lia a vida de todo mundo nas cartas. Menos a nossa."],

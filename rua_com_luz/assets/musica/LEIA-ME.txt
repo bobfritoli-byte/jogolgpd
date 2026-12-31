@@ -9,3 +9,6 @@ Cortado o silêncio final (2,7 s) e convertido para OGG Vorbis para o loop emend
 ultima_ficha.ogg: "A Última Ficha", criada com IA pelo dono do projeto.
 Toca no Modo História. Cortados o silêncio inicial e o fim quase mudo.
 A música liga e desliga pelo botão ou pela tecla M (Jogo.ligar_musica).
+
+zaira.ogg: a música da Zaíra, com um mantra sobre ter cuidado com a IA, criada com IA pelo dono do projeto.
+Toca dentro da tenda (Modo História). Cortados o silêncio inicial e o fim quase mudo.

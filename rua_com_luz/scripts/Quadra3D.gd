@@ -18,6 +18,7 @@ var brilho_fraco: MeshInstance3D
 var tela_ligada: MeshInstance3D
 var luz_da_tela: MeshInstance3D
 var cristal: MeshInstance3D
+var luz_do_radio: MeshInstance3D
 var brilho_cristal: MeshInstance3D
 var luzes_da_sala := {"agencia": [[Vector3(1.4, 2.6, 2.4), Color(0.8, 0.92, 1.0) * 0.5]]}
 var fontes: Array = []            # [posição, cor]: o que ilumina as pessoas
@@ -268,8 +269,17 @@ func tenda(lista: Array) -> Node3D:
 	caixa(fixo, Vector3(1.14, 0.12, 0.6), Vector3(-2.7, 0.55, 0.6), cor(Color(0.45, 0.29, 0.17)))
 	for i in 4:
 		caixa(fixo, Vector3(0.34, 0.07, 0.25), Vector3(-2.95, 0.65 + i * 0.07, 0.6), cor([Color(0.5, 0.15, 0.2), Color(0.2, 0.3, 0.42), Color(0.45, 0.38, 0.2), Color(0.25, 0.36, 0.25)][i]), Vector3(0, i * 0.25, 0))
-	cilindro(fixo, 0.05, 0.16, Vector3(-2.35, 0.69, 0.68), cor(Color(0.86, 0.8, 0.66)))
-	cilindro(fixo, 0.09, 0.03, Vector3(-2.35, 0.62, 0.68), cor(Color(0.8, 0.74, 0.6)))
+	cilindro(fixo, 0.05, 0.16, Vector3(-2.22, 0.69, 0.5), cor(Color(0.86, 0.8, 0.66)))
+	cilindro(fixo, 0.09, 0.03, Vector3(-2.22, 0.62, 0.5), cor(Color(0.8, 0.74, 0.6)))
+	# radinho de fita: caixa, dois alto-falantes, janela da fita, alça e antena
+	caixa(fixo, Vector3(0.46, 0.22, 0.12), Vector3(-2.52, 0.72, 0.76), cor(Color(0.62, 0.16, 0.2)))
+	for l in [-0.15, 0.15]:
+		cilindro(fixo, 0.075, 0.02, Vector3(-2.52 + l, 0.71, 0.825), cor(Color(0.16, 0.16, 0.18)), Vector3(PI / 2.0, 0, 0))
+		cilindro(fixo, 0.03, 0.03, Vector3(-2.52 + l, 0.71, 0.828), cor(Color(0.6, 0.6, 0.62)), Vector3(PI / 2.0, 0, 0))
+		caixa(fixo, Vector3(0.02, 0.09, 0.03), Vector3(-2.52 + l * 1.35, 0.87, 0.76), cor(Color(0.3, 0.3, 0.33)))
+	caixa(fixo, Vector3(0.11, 0.07, 0.02), Vector3(-2.52, 0.7, 0.822), cor(Color(0.85, 0.8, 0.62)))
+	caixa(fixo, Vector3(0.43, 0.02, 0.03), Vector3(-2.52, 0.92, 0.76), cor(Color(0.3, 0.3, 0.33)))
+	caixa(fixo, Vector3(0.012, 0.42, 0.012), Vector3(-2.24, 1.0, 0.72), cor(Color(0.75, 0.75, 0.8)), Vector3(0, 0, -0.45))
 	caixa(fixo, Vector3(0.7, 0.5, 0.65), Vector3(-2.95, 0.25, 2.6), cor(Color(0.6, 0.6, 0.64)))
 	caixa(fixo, Vector3(0.7, 1.15, 0.16), Vector3(-3.05, 0.58, 2.3), cor(Color(0.66, 0.66, 0.7)))
 	var f := fundir(fixo)
@@ -339,6 +349,7 @@ func tenda(lista: Array) -> Node3D:
 	tela_ligada = placa(no, Vector2(0.42, 0.33), Vector3(2.3, 1.14, 0.715), mv)
 	luz_da_tela = placa(no, Vector2(2.4, 2.0), Vector3(2.3, 1.12, 0.78), halo(Color(0.45, 0.8, 1.0, 0.4)))
 	placa(no, Vector2(3.4, 2.6), Vector3(2.0, 0.04, 1.6), halo(Color(0.35, 0.6, 1.0, 0.24)), Vector3(-PI / 2.0, 0, 0))
+	luz_do_radio = placa(no, Vector2(0.3, 0.3), Vector3(-2.52, 0.79, 0.84), halo(Color(1.0, 0.3, 0.3, 0.9)))
 	cristal = bola(no, 0.17, Vector3(0, 0.74, 2.75), StandardMaterial3D.new())
 	var mc: StandardMaterial3D = cristal.material_override
 	mc.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
@@ -362,6 +373,8 @@ func piscar(t: float, dentro: bool) -> void:
 		letra_fraca.visible = mau > -0.25
 		brilho_fraco.visible = mau > -0.7
 	if dentro and tela_ligada:
+		luz_do_radio.visible = Jogo.musica_ligada
+		luz_do_radio.scale = Vector3.ONE * (0.6 + 0.4 * absf(sin(t * 4.2)))
 		var f := 1.0 if fmod(t, 5.3) > 0.5 else (0.25 + 0.75 * float(sin(t * 60.0) > 0.0))
 		f *= 0.88 + 0.12 * sin(t * 31.0)
 		(tela_ligada.material_override as StandardMaterial3D).albedo_color = Color(0.5, 0.86, 1.0) * f

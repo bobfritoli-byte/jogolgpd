@@ -47,7 +47,7 @@ const ROTEIROS := [
 const ARQ_PARTICIPANTE := "user://participante.cfg"
 const ARQ_AJUSTES := "user://ajustes.cfg"
 ## Músicas em arquivo e o volume em que cada uma toca.
-const TRILHAS := {"fundo": -12.0, "ultima_ficha": -7.0}
+const TRILHAS := {"fundo": -12.0, "ultima_ficha": -7.0, "zaira": -7.0}
 
 var caso := 2
 ## Todos os casos: id -> dados (título, início, máximos, nomes, fonte, epílogo...)
@@ -79,6 +79,7 @@ var _chuva: AudioStreamPlayer
 var _musica: AudioStreamPlayer
 var _trilha := "fundo"
 var _trilha_tw: Tween
+var _trilha_pos := {}               # onde cada música parou, para continuar dali
 ## Preferência da pessoa, salva no aparelho. Muda com o botão ou com a tecla M.
 var musica_ligada := true
 var _fundo_calado := false
@@ -484,9 +485,11 @@ func som(nome: String, volume_db := 0.0) -> void:
 
 
 ## Troca a música de fundo (nome de um arquivo em assets/musica), com passagem suave.
-func trilha(nome: String) -> void:
+func trilha(nome: String, menos_db := 0.0) -> void:
 	if nome == _trilha or not ResourceLoader.exists("res://assets/musica/%s.ogg" % nome):
+		volume_trilha(menos_db)
 		return
+	_trilha_pos[_trilha] = _musica.get_playback_position()
 	_trilha = nome
 	var nova: AudioStream = load("res://assets/musica/%s.ogg" % nome)
 	nova.loop = true
@@ -497,15 +500,18 @@ func trilha(nome: String) -> void:
 		_trilha_tw.tween_property(_musica, "volume_db", -45.0, 0.5)
 	_trilha_tw.tween_callback(func():
 		_musica.stream = nova
-		_musica.volume_db = TRILHAS.get(nome, -12.0)
-		_musica.play()
+		_musica.volume_db = TRILHAS.get(nome, -12.0) - menos_db
+		_musica.play(_trilha_pos.get(nome, 0.0))
 		_aplicar_musica())
 
 
 ## Abaixa ou levanta a música sem trocar: dentro de casa, nas conversas.
 func volume_trilha(menos_db: float, tempo := 0.8) -> void:
+	var nome := _trilha
 	if _trilha_tw and _trilha_tw.is_running():
 		await _trilha_tw.finished
+	if nome != _trilha:  # trocaram a música enquanto esta esperava
+		return
 	_trilha_tw = create_tween()
 	_trilha_tw.tween_property(_musica, "volume_db", TRILHAS.get(_trilha, -12.0) - menos_db, tempo)
 
