@@ -768,7 +768,16 @@ func historia() -> void:
 		ok(not jogo._musica.stream_paused, "música: liga de novo")
 		await investigar(h, "p_agencia")
 		ok(h.lugar == "rua", "história: a agência só abre na hora certa")
-		for id in ["tiao", "caramelo", "bar", "folheto", "cartaz", "Olhar o ligeirinho", "gato_preto"]:
+		await investigar(h, "rodgers")
+		ok(h.fase.conhece_rodgers and "sobrado" in h.fase.dica(), "história: o Rodgers se apresenta e dá a primeira dica")
+		var onde: int = h.fase.etapa
+		var dicas := {}
+		for e in Fase1.FIM + 1:
+			h.fase.etapa = e
+			dicas[h.fase.dica()] = true
+		h.fase.etapa = onde
+		ok(dicas.size() == Fase1.FIM + 1 and not dicas.has(""), "história: cada etapa tem a sua dica")
+		for id in ["Olhar o sedã prata", "tiao", "caramelo", "bar", "folheto", "cartaz", "Olhar o ligeirinho", "gato_preto"]:
 			await investigar(h, id)
 		for i in 240:
 			h._mover_bichos(1.0 / 60.0)

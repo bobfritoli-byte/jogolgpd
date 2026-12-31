@@ -143,6 +143,7 @@ const CRACHA := Vector3(0.9, 0.05, -108.6)
 var _largou := false
 var tenda_vista := false
 var ouviu_bar := false
+var conhece_rodgers := false
 var caramelo := false             # já fez carinho: agora ele segue o detetive
 
 
@@ -155,6 +156,8 @@ func pontos(lugar: String) -> Array:
 				{"id": "p_agencia", "pos": h.rua.portas["cambio"], "texto": "Entrar na agência", "acao": _porta_agencia, "alto": 1.7},
 				{"id": "p_tenda", "pos": h.rua.portas["tenda"], "texto": "Entrar na tenda", "acao": h.entrar.bind("tenda"), "alto": 1.7},
 				{"id": "tiao", "boneco": "tiao", "sentado": true, "vira": Vector3(-1, 0, 0), "pos": Vector3(6.95, 0.12, -107.0), "texto": "Falar com o Tião", "acao": _tiao, "alto": 1.5, "raio": 2.0},
+				{"id": "rodgers", "boneco": "rodgers", "vira": Vector3(-0.55, 0, 1), "pos": Quadra3D.CRIADOR, "texto": "Pedir uma dica ao Rodgers" if conhece_rodgers else "Falar com o homem de mochila", "acao": _rodgers, "ao_lado": Quadra3D.CRIADOR + Vector3(0.45, 0, 1.5), "alto": 1.95, "raio": 1.8},
+				_olhar(Vector3(3.3, 0.9, -90.3), "Olhar o sedã prata", ["O carro do Rodgers. Ele podia inventar qualquer carro para este mundo. Trouxe o dele.", "Placa parece pouca coisa. Junte com nome e endereço, e já dá para seguir alguém."]),
 				_papel("folheto", Vector3(-5.9, 0.18, -112.5), "Ver o folheto"),
 				_papel("cartaz", Vector3(-5.24, 1.15, -120.2), "Ler o cartaz"),
 				_olhar(Vector3(4.35, 0.5, -87.0), "Olhar a moto", ["Minha moto. Molhada, velha e teimosa. Somos dois."]),
@@ -374,6 +377,68 @@ func _no_bar() -> void:
 		["Seu Nestor", "Eu só dou o meu para o garçom. É fiado!"],
 	])
 	ouviu_bar = true
+
+
+## O criador do jogo, na calçada. Conta para onde ir e o que ainda falta achar.
+func _rodgers() -> void:
+	if not conhece_rodgers:
+		conhece_rodgers = true
+		h.apresenta = true
+		await _falar([["Detetive", "Esse é o Rodgers. Mestre em computação e criador do nosso mundo!"]])
+		h.apresenta = false
+		await _falar([
+			["Rodgers", "Boa noite, detetive! Fui eu que fiz esta rua. A chuva também. Desculpa."],
+			["Detetive", "Então foi você que me deu este joelho."],
+			["Rodgers", "O joelho veio com a experiência! Eu estudo grafos de conhecimento: ligar um dado no outro até a história aparecer."],
+			["Detetive", "Eu faço isso com barbante há quarenta anos."],
+			["Rodgers", "Por isso eu escolhi você. Se travar no caso, passa aqui que eu dou uma dica."],
+		])
+		for p in h.pontos:
+			if p["id"] == "rodgers":
+				p["texto"] = "Pedir uma dica ao Rodgers"
+	var falas := [["Rodgers", dica()]]
+	var extra := dica_extra()
+	if extra != "":
+		falas.append(["Rodgers", extra])
+	await _falar(falas)
+
+
+func dica() -> String:
+	match etapa:
+		CHEGAR:
+			return "Comece pela Dona Lourdes, no sobrado verde do lado esquerdo. Antes de olhar papel, escute a pessoa."
+		CASA:
+			for d in [["bloco", "Na casa dela tem um bilhete perto do telefone. Repare no que o homem já sabia antes de ligar."], ["boleto", "Procure o comprovante do boleto na casa. O nome de quem recebeu conta mais que o valor."], ["extrato", "Falta o extrato do benefício, lá na casa. Procure um desconto que ela não pediu."]]:
+				if not pistas.has(d[0]):
+					return d[1]
+		AGENCIA:
+			return "Vá à agência da Previdência, do lado direito, lá na frente. Pergunte de onde saíram os dados."
+		PERMISSAO:
+			return "A atendente fez certo! O dado é da Dona Lourdes, então quem autoriza é ela. Volte ao sobrado."
+		ENTREGAR:
+			return "Você já tem a autorização. Leve à atendente, na agência."
+		AVISO:
+			if not pistas.has("rascunho"):
+				return "Tem uma folha esquecida na impressora da agência. Leia até a última linha."
+			return "Olhe o monitor da agência. Senha colada na tela sempre conta uma história."
+		VOLTAR:
+			if _largou:
+				return "Ele deixou cair alguma coisa no meio da rua, perto do bar. Corre lá!"
+			return "Volte à casa da Dona Lourdes. E fique de olho na rua: tem alguém de olho em você."
+		PENSAR:
+			return "Vá à tenda da Zaíra, no fim da rua, e sente na almofada. Cada prova é um ponto, cada ligação é uma linha. Isso é um grafo!"
+		CONTAR:
+			return "Você já sabe de tudo. Agora conte à Dona Lourdes: quem teve o dado vazado tem direito de saber."
+	return "Caso resolvido! Agora conte para alguém da sua família como esse golpe funciona."
+
+
+## Pistas da rua e da agência que não travam a história, mas completam o caderno.
+func dica_extra() -> String:
+	var faltam := []
+	for d in [["folheto", "E de bônus: tem um folheto molhado na calçada do bar."], ["cartaz", "E de bônus: leia a vaga de emprego colada perto da estação-tubo."], ["tiao", "E de bônus: converse com o Tião, no banco do lado direito. Aconteceu algo com a tia dele."], ["mural", "E de bônus: leia o mural da agência. Pouca gente lê."]]:
+		if not pistas.has(d[0]) and (d[0] != "mural" or etapa >= AGENCIA):
+			faltam.append(d[1])
+	return faltam[0] if not faltam.is_empty() else ""
 
 
 func _tiao() -> void:

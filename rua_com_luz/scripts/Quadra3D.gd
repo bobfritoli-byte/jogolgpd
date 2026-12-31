@@ -9,6 +9,8 @@ const INICIO := 84.0
 const FIM := 154.0
 const ESQUERDA := ["farmacia", "sobrados", "bar", "condominio", "tijolo", "cortico"]
 const DIREITA := ["mercearia", "popular", "ramen", "celular", "cambio", "cortico", "tijolo"]
+const CARRO := Vector2(3.7, 93.0)          # x e distância do sedã prata
+const CRIADOR := Vector3(5.1, 0.12, -91.1)
 const M := 0.029                  # metros por pixel dos personagens e móveis
 
 var portas := {}                  # nome do prédio -> ponto na calçada em frente
@@ -100,6 +102,7 @@ func _montar(k: int) -> Node3D:
 			v.rotate_y(PI)
 		no.add_child(v)
 		barreiras.append(Rect2(c[1] - 1.0, -c[2] - 2.3, 2.0, 4.6))
+	_carro_do_criador(no)
 	for s in [INICIO - 2.0, FIM + 2.0]:  # obra nas duas pontas
 		for x in [-3.6, -1.2, 1.2, 3.6]:
 			var cav := Veiculos3D.cavalete(self)
@@ -691,3 +694,20 @@ func agencia(lista: Array) -> Node3D:
 	for x in [-3.0, 3.0]:
 		placa(no, Vector2(6.0, 4.0), Vector3(x, 0.03, 2.6), halo(Color(0.75, 0.9, 1.0, 0.2)), Vector3(-PI / 2.0, 0, 0))
 	return no
+
+
+## O carro do Rodgers. A letra da placa fica fora da malha fundida do modo leve.
+func _carro_do_criador(no: Node3D) -> void:
+	var v := Veiculos3D.seda_prata(self)
+	v.transform = quadro(CARRO.y, CARRO.x)
+	no.add_child(v)
+	barreiras.append(Rect2(CARRO.x - 1.0, -CARRO.y - 2.45, 2.0, 4.9))
+	barreiras.append(Rect2(CRIADOR.x - 0.22, CRIADOR.z - 0.22, 0.44, 0.44))
+	var t := Label3D.new()
+	t.text = "LGPD-18"
+	t.font_size = 48
+	t.pixel_size = 0.0019
+	t.modulate = Color(0.06, 0.06, 0.12)
+	t.outline_size = 0
+	t.position = v.transform * (Veiculos3D.PLACA_DO_CRIADOR + Vector3(0, -0.016, 0.014))
+	add_child(t)

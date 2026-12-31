@@ -145,7 +145,57 @@ def tex_zaira(p, a):
     return a
 
 
+def tex_rodgers(p, a):
+    """O criador do jogo: cabelo preto, barba curta, polo azul-marinho e jeans claro."""
+    h, s, v = hsv(a)
+    x, y = grade(a)
+    if p == "body":
+        sapato = (y > 0.69) & (((x > 0.225) & (x < 0.42)) | ((x > 0.58) & (x < 0.775))) & (s > 0.32) & (v < 0.62)
+        manga = (y > 0.43) & (y < 0.61) & ((x < 0.31) | (x > 0.69)) & (v < 0.36)
+        polo = ((x > 0.322) & (x < 0.678) & (v < 0.4) & ~sapato) | manga
+        botao = (x > 0.455) & (x < 0.52) & (y > 0.55) & (y < 0.8)
+        jeans = (y < 0.47) & ((x < 0.31) | (x > 0.69)) & (h > 180) & (h < 240)
+        # apaga os botões
+        a[..., :3] = np.where((botao & (v > 0.24))[..., None], np.array([0.17, 0.17, 0.15]), a[..., :3])
+        tinta(a, macio(polo | botao, 0.6), (0.125, 0.17, 0.33), 1.5, 0.12)
+        tinta(a, macio(jeans, 0.8), (0.74, 0.84, 0.96), 1.15, 0.2)
+        tinta(a, macio(sapato, 0.6), (0.10, 0.10, 0.12), 1.1, 0.2)
+        return a
+    # cabelo e sobrancelha
+    n = a.shape[0]
+    cabelo = macio((y < 0.45) & ((s > 0.42) | (v < 0.42)) & (v < 0.66) & ((y < 0.15) | (x < 0.35) | (x > 0.65)) & ~((y > 0.30) & (x > 0.2) & (x < 0.8)), 2)
+    tinta(a, cabelo, (0.17, 0.145, 0.14), 0.95, 0.02)
+    sobr = Image.new("L", (n, n), 0)
+    d = ImageDraw.Draw(sobr)
+    for l in (-1, 1):
+        d.line([((0.5 + l * u) * n, w * n) for u, w in ((0.038, 0.262), (0.075, 0.246), (0.108, 0.262))], fill=255, width=max(2, int(n * 0.012)), joint="curve")
+    m = macio(np.asarray(sobr) / 255, n / 300)[..., None] * 0.7
+    a[..., :3] = a[..., :3] * (1 - m) + np.array([0.13, 0.10, 0.09]) * m
+    iris = ((x - 0.2615) ** 2 + (y - 0.931) ** 2) ** 0.5 < 0.018
+    tinta(a, macio(iris & (v > 0.2), 1), (0.42, 0.27, 0.17), 1.0)
+    # franja mais baixa e cheia que a do modelo
+    fr = Image.new("L", (n, n), 0)
+    pts = [(.30, 0), (.70, 0), (.70, .20), (.655, .235), (.638, .178), (.60, .158), (.55, .163), (.50, .152), (.45, .160), (.40, .156), (.362, .178), (.345, .235), (.30, .20)]
+    ImageDraw.Draw(fr).polygon([(u * n, w * n) for u, w in pts], fill=255)
+    fios = np.random.RandomState(4).rand(n, n)
+    fios = np.asarray(Image.fromarray((fios * 255).astype("uint8")).resize((n, max(1, n // 14)), Image.BOX).resize((n, n), Image.BILINEAR)) / 255.0
+    m = macio(np.asarray(fr) / 255, n / 170)[..., None]
+    a[..., :3] = a[..., :3] * (1 - m) + np.array([0.115, 0.095, 0.09]) * (0.55 + 0.9 * fios[..., None]) * m
+    # barba por fazer, mais fechada no queixo
+    b = Image.new("L", (n, n), 0)
+    pts = [(.262, .285), (.292, .285), (.325, .375), (.395, .432), (.438, .405), (.448, .378), (.5, .366), (.552, .378), (.562, .405), (.605, .432), (.675, .375), (.708, .285), (.738, .285), (.715, .43), (.61, .505), (.5, .522), (.39, .505), (.285, .43)]
+    ImageDraw.Draw(b).polygon([(u * n, w * n) for u, w in pts], fill=255)
+    boca = ((x - 0.5) / 0.054) ** 2 + ((y - 0.406) / 0.021) ** 2 < 1
+    b = macio((np.asarray(b) > 128) & ~boca, n / 110)
+    grao = np.random.RandomState(8).rand(n, n)
+    fio = 0.62 + 0.20 * np.clip((y - 0.38) / 0.1, 0, 1) - 0.22 * (grao > 0.55)
+    m = (b * fio)[..., None]
+    a[..., :3] = a[..., :3] * (1 - m) + np.array([0.13, 0.095, 0.085]) * m
+    return a
+
+
 GENTE = {
+    "rodgers": {"corpo": "Male_Adult_11", "tex": tex_rodgers, "rodgers": True},
     "zaira": {"corpo": "Female_Adult_11", "tex": tex_zaira},
     "detetive": {"corpo": "Medical_Male_03", "cabeca": "Male_Adult_03", "tex": tex_detetive, "sem": ["stetoskop"], "cachecol": True, "anima": "m"},
     "tiao": {"corpo": "Male_Adult_12"},
@@ -317,6 +367,8 @@ def montar(nome):
     bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
     if arm.animation_data:
         arm.animation_data_clear()
+    if d.get("rodgers"):
+        vestir_rodgers(arm, malha, atlas)
     if d.get("cachecol"):
         cachecol(arm, malha, atlas)
     mat = bpy.data.materials.new("gente")
@@ -415,6 +467,160 @@ def vestir_detetive(malha):
             for l in f.loops:
                 u, v = l[uv].uv
                 l[uv].uv = (u * 2.4, v * 2.4)
+    bm.to_mesh(malha.data)
+    bm.free()
+
+
+# ---------------------------------------------------------------- o criador
+
+def vestir_rodgers(arm, malha, atlas):
+    """Corpo mais forte, óculos, mochila, cordão e crachá. A frente é -Y."""
+    import bmesh
+    from mathutils.bvhtree import BVHTree
+    x0, y0, w, h = CAIXAS["extra"]
+    folha = Image.new("RGBA", (256, 256), (22, 20, 24, 255))      # 0,0: armação preta
+    d = ImageDraw.Draw(folha)
+    d.rectangle((64, 0, 127, 63), fill=(38, 39, 43, 255))         # mochila
+    for i in range(0, 64, 16):
+        d.line((64, i, 127, i), fill=(33, 34, 38, 255))
+    d.rectangle((128, 0, 191, 63), fill=(58, 62, 168, 255))       # cordão
+    d.rectangle((192, 0, 255, 63), fill=(205, 208, 212, 255))     # metal
+    d.rectangle((0, 64, 127, 255), fill=(246, 246, 242, 255))     # crachá
+    for i, c in enumerate([(240, 150, 50), (250, 215, 60), (130, 190, 70), (60, 160, 215)]):
+        d.rectangle((14 + i * 26, 78, 36 + i * 26, 92), fill=c + (255,))
+    d.rectangle((14, 110, 112, 128), fill=(45, 45, 60, 255))
+    for i in range(4):
+        d.rectangle((14, 142 + i * 14, 104 - i * 13, 147 + i * 14), fill=(150, 152, 165, 255))
+    d.rectangle((0, 226, 127, 255), fill=(244, 176, 60, 255))
+    atlas.paste(folha, (x0, y0))
+    COR = {"preto": (8, 8, 48, 48), "mochila": (70, 6, 50, 50), "cordao": (136, 8, 48, 48), "metal": (200, 8, 48, 48), "cracha": (0, 64, 128, 192)}
+
+    gi = lambda: {g.name: g.index for g in malha.vertex_groups}
+    # corpo: alarga conforme o peso dos ossos do tronco
+    nomes = {g.index: g.name for g in malha.vertex_groups}
+    for v in malha.data.vertices:
+        t = sum(g.weight for g in v.groups) or 1
+        tronco = sum(g.weight for g in v.groups if any(k in nomes[g.group] for k in ("Spine", "Pelvis"))) / t
+        coxa = sum(g.weight for g in v.groups if "Thigh" in nomes[g.group]) / t
+        cab = sum(g.weight for g in v.groups if nomes[g.group].startswith("Bip01") and any(k in nomes[g.group] for k in ["Head"] + ROSTO)) / t
+        c = v.co
+        if tronco > 0:
+            barriga = math.exp(-((c.z - 1.10) / 0.17) ** 2)
+            c.x *= 1 + tronco * (0.07 + 0.07 * barriga)
+            c.y = 0.01 + (c.y - 0.01) * (1 + tronco * (0.09 + (0.24 if c.y < 0 else 0.10) * barriga))
+        if coxa > 0:
+            c.y = 0.01 + (c.y - 0.01) * (1 + 0.07 * coxa)
+        if cab > 0.5:  # rosto um pouco mais cheio
+            c.x *= 1.085 if c.z < 1.68 else 1.04
+    malha.data.update()
+    olhos = {l: arm.data.bones[f"Bip01 {l}Eye"].head_local.copy() for l in "RL"}
+    bm = bmesh.new()
+    bm.from_mesh(malha.data)
+    camada = bm.loops.layers.uv.active
+    peso = bm.verts.layers.deform.verify()
+    g = gi()
+    bvh = BVHTree.FromBMesh(bm)
+
+    def vert(c, pesos):
+        v = bm.verts.new(c)
+        for n, k in pesos.items():
+            v[peso][g[n]] = k
+        return v
+
+    def face(vs, cor, cantos=None):
+        f = bm.faces.new(vs)
+        x, y, lw, lh = COR[cor]
+        for i, l in enumerate(f.loops):
+            u, q = (cantos[i] if cantos else ((0.1, 0.1), (0.9, 0.1), (0.9, 0.9), (0.1, 0.9))[i % 4])
+            l[camada].uv = ((x0 + x + u * lw) / 1024, 1 - (y0 + y + q * lh) / 1024)
+        return f
+
+    def tubo(pontos, raio, cor, pesos, fecha=False, lados=5):
+        aneis = []
+        n = len(pontos)
+        for i, p in enumerate(pontos):
+            a = pontos[(i - 1) % n] if (fecha or i > 0) else p
+            b = pontos[(i + 1) % n] if (fecha or i < n - 1) else p
+            t = (b - a).normalized()
+            u = t.cross(Vector((0, 1, 0)) if abs(t.y) < 0.9 else Vector((0, 0, 1))).normalized()
+            q = t.cross(u)
+            aneis.append([vert(p + (u * math.cos(k * 2 * math.pi / lados) + q * math.sin(k * 2 * math.pi / lados)) * raio, pesos) for k in range(lados)])
+        for i in range(n if fecha else n - 1):
+            for k in range(lados):
+                face((aneis[i][k], aneis[(i + 1) % n][k], aneis[(i + 1) % n][(k + 1) % lados], aneis[i][(k + 1) % lados]), cor)
+
+    def fita(pontos, larg, alto, cor, pesos):
+        """pontos: [(posição na pele, normal, direção da largura)]"""
+        aneis = []
+        for c, nrm, lado in pontos:
+            aneis.append([vert(c - lado * larg / 2 + nrm * 0.002, pesos), vert(c - lado * larg / 2 + nrm * alto, pesos), vert(c + lado * larg / 2 + nrm * alto, pesos), vert(c + lado * larg / 2 + nrm * 0.002, pesos)])
+        for i in range(len(aneis) - 1):
+            for k in range(4):
+                face((aneis[i][k], aneis[i + 1][k], aneis[i + 1][(k + 1) % 4], aneis[i][(k + 1) % 4]), cor)
+
+    # óculos: dois aros redondos, ponte e hastes
+    testa = {"Bip01 Head": 1.0}
+    frente = {}
+    for l, o in olhos.items():
+        s = 1 if o.x > 0 else -1
+        cx = s * max(abs(o.x) * 1.05, 0.031)
+        toca = bvh.ray_cast(Vector((cx, -0.5, o.z - 0.004)), Vector((0, 1, 0)))[0]
+        cy = toca.y - 0.017
+        frente[s] = (cx, cy, o.z - 0.003)
+        aro = [Vector((cx + math.cos(k * math.pi / 8) * 0.0265, cy + abs(math.cos(k * math.pi / 8)) * 0.004 * (1 if math.cos(k * math.pi / 8) * s > 0 else 0), o.z - 0.003 + math.sin(k * math.pi / 8) * 0.0235)) for k in range(16)]
+        tubo(aro, 0.0019, "preto", testa, True)
+        tubo([Vector((cx + s * 0.0265, cy + 0.004, o.z + 0.004)), Vector((s * 0.076, cy + 0.03, o.z + 0.006)), Vector((s * 0.082, cy + 0.105, o.z + 0.004))], 0.0019, "preto", testa)
+    tubo([Vector((-(frente[1][0] - 0.026), frente[1][1], frente[1][2] + 0.005)), Vector((0, frente[1][1] - 0.003, frente[1][2] + 0.008)), Vector((frente[1][0] - 0.026, frente[1][1], frente[1][2] + 0.005))], 0.0019, "preto", testa)
+
+    costas = {"Bip01 Spine2": 1.0}
+    pele = lambda o, para: bvh.ray_cast(Vector(o), Vector(para))
+    # alças: peito, ombro e costas
+    for s in (-1, 1):
+        pts = []
+        for i in range(9):
+            z = 1.17 + i * 0.033
+            x = s * (0.150 - 0.030 * (i / 8))
+            c, nn, _, _ = pele((x, -0.6, z), (0, 1, 0))
+            pts.append((c, nn, Vector((1, 0, 0))))
+        for y in (-0.045, 0.0, 0.045):
+            c, nn, _, _ = pele((s * 0.112, y, 1.75), (0, 0, -1))
+            pts.append((c, nn, Vector((1, 0, 0))))
+        for i in range(5):
+            c, nn, _, _ = pele((s * 0.112, 0.6, 1.43 - i * 0.04), (0, -1, 0))
+            pts.append((c, nn, Vector((1, 0, 0))))
+        fita(pts, 0.058, 0.012, "mochila", costas)
+        b = pts[0][0]
+        lado = pele((s * 0.6, 0.05, 1.12), (-s, 0, 0))[0]
+        tubo([b + Vector((0, -0.006, 0)), Vector((lado.x + s * 0.008, (b.y + 0.05) / 2, 1.13)), Vector((lado.x + s * 0.004, 0.09, 1.10))], 0.009, "mochila", {"Bip01 Spine1": 1.0} if "Bip01 Spine1" in g else costas)
+    # bolsa
+    fundo = pele((0, 0.8, 1.30), (0, -1, 0))[0].y
+    L, A, P = 0.155, 0.225, 0.15
+    corte = [(-1, 0.75), (-0.8, 1), (0.8, 1), (1, 0.75), (1, 0), (-1, 0)]
+    an = []
+    for z, esc in ((-1.0, 0.82), (-0.9, 1.0), (0.55, 1.0), (0.85, 0.9), (1.0, 0.62)):
+        an.append([vert((x * L * (0.5 + esc / 2), fundo - 0.005 + y * P * esc, 1.27 + z * A), costas) for x, y in corte])
+    for i in range(len(an) - 1):
+        for k in range(6):
+            face((an[i][k], an[i][(k + 1) % 6], an[i + 1][(k + 1) % 6], an[i + 1][k]), "mochila")
+    for a in (an[0], an[-1]):
+        face(a, "mochila", [(0.1, 0.1), (0.5, 0.1), (0.9, 0.1), (0.9, 0.9), (0.5, 0.9), (0.1, 0.9)])
+    # cordão e crachá
+    fim = pele((0, -0.6, 1.17), (0, 1, 0))[0]
+    for s in (-1, 1):
+        pts = []
+        for i in range(11):
+            t = i / 10
+            c, nn, _, _ = pele((s * 0.078 * (1 - t) ** 0.8, -0.6, 1.475 - t * 0.305), (0, 1, 0))
+            pts.append((c, nn, Vector((1, 0, 0.25 * s)).normalized()))
+        fita(pts, 0.017, 0.008, "cordao", costas)
+    y = min(fim.y, pele((0, -0.6, 1.08), (0, 1, 0))[0].y) - 0.014
+    tubo([Vector((0, fim.y - 0.006, 1.172)), Vector((0, y, 1.145))], 0.006, "metal", costas)
+    q = [(-0.043, 1.14), (0.043, 1.14), (0.043, 1.02), (-0.043, 1.02)]
+    for dy, ordem in ((0.0, (0, 3, 2, 1)), (0.004, (0, 1, 2, 3))):
+        vs = [vert((q[k][0], y + dy, q[k][1]), costas) for k in ordem]
+        face(vs, "cracha", [((q[k][0] + 0.043) / 0.086, (1.14 - q[k][1]) / 0.12) for k in ordem])
+    novas = [f for f in bm.faces if f.index == -1 or f.verts[0].index == -1]
+    bmesh.ops.recalc_face_normals(bm, faces=[f for f in novas if len(f.verts) == 4 and False] or novas)
     bm.to_mesh(malha.data)
     bm.free()
 

@@ -51,6 +51,7 @@ var _garcom: Boneco3D
 var _bichos := {}                 # {no, fig, v, casa, medo}
 var _guia: MeshInstance3D         # a guia do cachorro que passeia
 var _brilhos := {}
+var apresenta := false             # o detetive apresenta alguém: a câmera mostra a pessoa
 var _foco: Boneco3D               # com quem ele está conversando
 var _quem_fala := ""
 var _soltos: Array = []           # bola e latinha: {no, raio, v}
@@ -204,7 +205,7 @@ func _enfeitar_rua() -> void:
 			rua.cilindro(no, 0.04, 0.134, Vector3.ZERO, rua.cor(Color(0.8, 0.82, 0.86), 0.9), Vector3(0, 0, PI / 2.0))
 		_soltos.append({"no": no, "raio": o[1], "bola": o[0], "v": Vector3.ZERO})
 	_povoar()
-	for p in [["pedestre_a", -6.0, 96.0, 86.0, 102.5, 1.0], ["pedestre_b", 6.2, 142.0, 121.0, 151.0, -1.0], ["pedestre_c", 6.15, 99.0, 86.5, 105.0, 1.0], ["pedestre_d", -5.72, 144.5, 135.5, 148.5, -1.0]]:
+	for p in [["pedestre_a", -6.0, 96.0, 86.0, 102.5, 1.0], ["pedestre_b", 6.2, 142.0, 121.0, 151.0, -1.0], ["pedestre_c", 6.15, 99.0, 96.5, 105.0, 1.0], ["pedestre_d", -5.72, 144.5, 135.5, 148.5, -1.0]]:
 		var no := Node3D.new()
 		rua.add_child(no)
 		rua.sombra(no, 0.9)
@@ -402,6 +403,7 @@ func comecar(guardado: ConfigFile = null) -> void:
 		clareza = guardado.get_value("fase1", "clareza", 100.0)
 		grafo = guardado.get_value("fase1", "grafo", [])
 		fase.caramelo = guardado.get_value("fase1", "caramelo", false)
+		fase.conhece_rodgers = guardado.get_value("fase1", "rodgers", false)
 		fase.tenda_vista = guardado.get_value("fase1", "tenda", false)
 		entrar(guardado.get_value("fase1", "lugar"), true)
 	else:
@@ -413,7 +415,7 @@ func _salvar() -> void:
 	if not jogando:
 		return
 	var cf := ConfigFile.new()
-	for c in [["etapa", fase.etapa], ["pistas", fase.pistas], ["tempo", tempo], ["caderno", Jogo.caderno], ["lugar", lugar], ["clareza", clareza], ["grafo", grafo], ["tenda", fase.tenda_vista], ["caramelo", fase.caramelo]]:
+	for c in [["etapa", fase.etapa], ["pistas", fase.pistas], ["tempo", tempo], ["caderno", Jogo.caderno], ["lugar", lugar], ["clareza", clareza], ["grafo", grafo], ["tenda", fase.tenda_vista], ["caramelo", fase.caramelo], ["rodgers", fase.conhece_rodgers]]:
 		cf.set_value("fase1", c[0], c[1])
 	cf.save(ARQ)
 
@@ -955,9 +957,10 @@ func _camera_para(k: float) -> void:
 ## detetive. Corta de um para o outro, como no cinema.
 func _camera_conversa() -> void:
 	var quem: String = Jogo.dialogo._nome.text if Jogo.dialogo._nome.visible else "Narrador"
-	if quem == _quem_fala:
+	var plano := quem + ("+" if apresenta else "")
+	if plano == _quem_fala:
 		return
-	_quem_fala = quem
+	_quem_fala = plano
 	var det := pos + Vector3(0, _altura(), 0)
 	var npc := _foco.global_position
 	var rosto := npc + Vector3(0, 1.18 if _foco.sentado else 1.56, 0)
@@ -969,7 +972,10 @@ func _camera_conversa() -> void:
 	var aberto := Vector3(-signf(pos.x), 0, 0) if lugar == "rua" else Vector3(0, 0, 1)
 	if lado.dot(aberto) < 0.0:
 		lado = -lado
-	if quem in ["Detetive", "Narrador"]:
+	if apresenta:  # mais aberta, para caber a pessoa e o que está em volta
+		_olho = npc - linha * 2.5 + lado * 0.85 + Vector3(0, 1.55, 0)
+		_alvo = npc + lado * 0.35 + Vector3(0, 1.12, 0)
+	elif quem in ["Detetive", "Narrador"]:
 		var cara := det + Vector3(0, 1.62, 0)
 		_olho = cara + lado * 1.35 + linha * 0.95 + Vector3(0, -0.02, 0)
 		_alvo = cara + linha * 0.12 + Vector3(0, -0.24, 0)

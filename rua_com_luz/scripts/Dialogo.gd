@@ -19,6 +19,7 @@ const PERSONAGENS := {
 	"Beto": {"cor": Color(1.0, 0.55, 0.45), "pasta": ""},
 	"Ivone": {"cor": Color(0.65, 0.75, 1.0), "pasta": ""},
 	"Zaíra": {"cor": Color(0.82, 0.62, 1.0), "imagem": "historia/zaira_rosto"},
+	"Rodgers": {"cor": Color(0.5, 0.72, 1.0), "imagem": "historia/rodgers_rosto"},
 	"Voz no telefone": {"cor": Color(1.0, 0.38, 0.85), "pasta": ""},
 }
 const VELOCIDADE := 55.0
