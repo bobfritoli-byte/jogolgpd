@@ -1,6 +1,6 @@
 extends Node2D
-## Autocadastro: quem abre o link do jogo informa nome, de onde é e e-mail,
-## aceita o aviso de privacidade e já pode jogar. Os dados vão para a API
+## Autocadastro, opcional: quem quer entrar no ranking informa nome, de onde é
+## e e-mail e aceita o aviso de privacidade. Os dados vão para a API
 ## (deploy/api.py) e o id fica guardado no aparelho para as próximas vezes.
 
 const AVISO_PADRAO := "Para participar, pedimos seu nome, de onde você é e seu e-mail. Eles servem só para registrar sua participação e suas notas neste treinamento. Não são vendidos nem usados para propaganda. Você pode pedir para ver, corrigir ou apagar seus dados à equipe responsável pelo treinamento."
@@ -39,7 +39,7 @@ func _ready() -> void:
 	titulo.add_theme_color_override("font_color", Color(0.75, 1.0, 0.97))
 	v.add_child(titulo)
 	var sub := Label.new()
-	sub.text = "Preencha uma vez só para começar a investigar"
+	sub.text = "Para participar do ranking dos detetives"
 	sub.add_theme_font_size_override("font_size", 11)
 	sub.add_theme_color_override("font_color", Color(1, 0.5, 0.55))
 	v.add_child(sub)
@@ -68,7 +68,7 @@ func _ready() -> void:
 	v.add_child(ranking)
 
 	entrar = Button.new()
-	entrar.text = "Entrar e jogar"
+	entrar.text = "Participar"
 	entrar.add_theme_font_size_override("font_size", 14)
 	Abertura.destacar(entrar)
 	entrar.pressed.connect(_enviar)
@@ -80,29 +80,17 @@ func _ready() -> void:
 	estado.add_theme_color_override("font_color", Color(1, 0.7, 0.55))
 	v.add_child(estado)
 
-	# quem só quer experimentar joga a perseguição sem informar nada
-	var livre := Button.new()
-	livre.text = "Só quero jogar a perseguição\n(sem cadastro)"
-	livre.position = Vector2(56, 206)
-	livre.visible = false
-	livre.add_theme_font_size_override("font_size", 12)
-	Abertura.destacar(livre)
-	livre.pressed.connect(func():
-		Jogo.som("blip")
-		Perseguicao3D.veio_daqui = false
-		Jogo.ir("res://cenas/Perseguicao.tscn"))
-	ui.add_child(livre)
-	fundo.pronto.connect(func(): livre.visible = true)
-	var livre_3d := Button.new()
-	livre_3d.text = "Perseguição 3D (protótipo)"
-	livre_3d.position = Vector2(56, 256)
-	livre_3d.visible = false
-	livre_3d.add_theme_font_size_override("font_size", 12)
-	livre_3d.pressed.connect(func():
-		Jogo.som("blip")
-		Jogo.ir("res://cenas/Perseguicao3D.tscn"))
-	ui.add_child(livre_3d)
-	fundo.pronto.connect(func(): livre_3d.visible = true)
+	if not ProjectSettings.get_setting("detetive/cadastro_obrigatorio", false):
+		var voltar := Button.new()
+		voltar.text = "Agora não, voltar"
+		voltar.position = Vector2(80, 206)
+		voltar.visible = false
+		voltar.add_theme_font_size_override("font_size", 12)
+		voltar.pressed.connect(func():
+			Jogo.som("blip")
+			Jogo.ir("res://cenas/Titulo.tscn"))
+		ui.add_child(voltar)
+		fundo.pronto.connect(func(): voltar.visible = true)
 
 	for c in [nome, origem, email]:
 		c.text_submitted.connect(func(_t): _proximo(c))
@@ -194,7 +182,7 @@ func validar() -> String:
 	if re.search(email.text.strip_edges()) == null:
 		return "Confira o e-mail: ele precisa ter o formato nome@exemplo.com."
 	if not aceite.button_pressed:
-		return "Para jogar, leia e aceite o aviso de privacidade."
+		return "Para participar, leia e aceite o aviso de privacidade."
 	return ""
 
 
@@ -221,7 +209,6 @@ func _enviar() -> void:
 		dados.erase("aceite")
 		dados["id"] = str(r["dados"]["id"])
 		Jogo.participante = dados
-		Jogo.melhores = {}
 		Jogo.salvar_participante()
 		Jogo.som("acerto")
 		Jogo.ir("res://cenas/Titulo.tscn")

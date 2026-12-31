@@ -149,6 +149,16 @@ func _carregar_casos() -> void:
 		d["inicio"] = "res://cenas/Investigacao.tscn"
 		d["roteiro"] = true
 		casos[int(d["id"])] = d
+	# Na tela os casos vão de 1 em diante. Os ids (e o título enviado ao servidor)
+	# continuam os de sempre, para não bagunçar resultados já guardados.
+	var ids: Array = casos.keys()
+	ids.sort()
+	for i in ids.size():
+		var d: Dictionary = casos[ids[i]].duplicate()
+		d["titulo_servidor"] = d["titulo"]
+		d["nome"] = str(d["titulo"]).get_slice(" · ", 1)
+		d["titulo"] = "Caso %d · %s" % [i + 1, d["nome"]]
+		casos[ids[i]] = d
 
 
 func _maximo_acao(tipo: String, cfg: Dictionary) -> int:
@@ -356,7 +366,7 @@ func enviar_resultado() -> bool:
 	var r := await api(HTTPClient.METHOD_POST, "/api/resultado", {
 		"id": participante["id"], "caso": caso, "nota": n,
 		"pontos": total(), "maximo": maximo(), "detalhes": pontos,
-		"titulo": dados_caso()["titulo"], "respostas": respostas,
+		"titulo": dados_caso()["titulo_servidor"], "respostas": respostas,
 	})
 	return int(r["codigo"]) == 200
 

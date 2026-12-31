@@ -222,14 +222,18 @@ func _janela(titulo: String, texto: String, botoes: Array) -> void:
 		r.add_theme_font_size_override("font_size", l[1])
 		r.add_theme_color_override("font_color", l[2])
 		v.add_child(r)
+	var linha := HBoxContainer.new()
+	linha.add_theme_constant_override("separation", 6)
 	for i in botoes.size():
 		var b := Button.new()
 		b.text = botoes[i][0]
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		b.pressed.connect(botoes[i][1])
-		v.add_child(b)
+		(v if i == 0 else linha).add_child(b)
 		if i == 0:
 			Abertura.destacar(b)
 			b.grab_focus()
+	v.add_child(linha)
 	await get_tree().process_frame
 	await get_tree().process_frame
 	if is_instance_valid(_painel):
@@ -240,8 +244,14 @@ func _convidar() -> void:
 	var teclas := "A e D (ou setas) viram, W acelera, S freia, Espaço salta."
 	if _toque:
 		teclas = "Deite o celular. À esquerda, os botões viram a moto; à direita, ACELERAR (segure) e SALTAR."
-	_janela("A FUGA DO VAZADOR · 3D (protótipo)", "Alguém saiu da Clínica Horizonte com uma mochila cheia de fichas de pacientes!\n\n• Cole atrás dele para ANOTAR A PLACA.\n• Passe por cima das fichas para recolher.\n• Desvie dos carros. Buracos e cavaletes dá para saltar.\n\n" + teclas,
-		[["Ligar a moto", comecar], ["Modo leve: %s" % ("ligado" if _leve else "desligado"), _trocar_leve], ["Voltar", _voltar]])
+	_janela("A FUGA DO VAZADOR", "Alguém saiu da Clínica Horizonte com uma mochila cheia de fichas de pacientes!\n\n• Cole atrás dele para ANOTAR A PLACA.\n• Passe por cima das fichas para recolher.\n• Desvie dos carros. Buracos e cavaletes dá para saltar.\n\n" + teclas,
+		[["Ligar a moto", comecar], ["Modo leve: %s" % ("ligado" if _leve else "desligado"), _trocar_leve], ["Versão 2D", _ir_2d], ["Voltar", _voltar]])
+
+
+func _ir_2d() -> void:
+	veio_daqui = false
+	Jogo.som("blip")
+	Jogo.ir("res://cenas/Perseguicao.tscn")
 
 
 ## Recomeça a cena com ou sem o modo leve.

@@ -1,11 +1,13 @@
 extends Node2D
-## Tela de título: a rua ao fundo (Abertura.gd) e o menu.
+## Tela inicial: a rua ao fundo (Abertura.gd) e as três portas do jogo.
 
 var _janela: PanelContainer
 
 
+## Num treinamento de empresa, ligue detetive/cadastro_obrigatorio no projeto
+## para voltar a pedir a ficha antes de jogar.
 func _ready() -> void:
-	if not Jogo.participante.has("id"):
+	if ProjectSettings.get_setting("detetive/cadastro_obrigatorio", false) and not Jogo.participante.has("id"):
 		Jogo.ir.call_deferred("res://cenas/Cadastro.tscn")
 		return
 	Jogo.ambiente(-8.0)
@@ -15,49 +17,43 @@ func _ready() -> void:
 	var ui := CanvasLayer.new()
 	ui.layer = 5
 	add_child(ui)
-	var painel := PanelContainer.new()
-	painel.position = Vector2(356, 66)
-	painel.visible = false
-	ui.add_child(painel)
-	var menu := VBoxContainer.new()
-	menu.custom_minimum_size = Vector2(240, 0)
-	menu.add_theme_constant_override("separation", 6)
-	painel.add_child(menu)
-	for l in [["Olá, %s" % Jogo.participante.get("nome", "detetive"), 14, Color(0.75, 1.0, 0.97)], [str(Jogo.participante.get("origem", "")), 10, Color(1, 0.5, 0.55)]]:
-		var ola := Label.new()
-		ola.text = l[0]
-		ola.custom_minimum_size = Vector2(240, 0)
-		ola.clip_text = true
-		ola.add_theme_font_size_override("font_size", l[1])
-		ola.add_theme_color_override("font_color", l[2])
-		menu.add_child(ola)
-	var jogar := Button.new()
-	var feitos := 0
-	for c in Jogo.casos:
-		if Jogo.melhores.has(c):
-			feitos += 1
-	jogar.text = "Jogar  (%d de %d casos)" % [feitos, Jogo.casos.size()]
-	jogar.add_theme_font_size_override("font_size", 14)
-	Abertura.destacar(jogar)
-	jogar.pressed.connect(_ir_casos)
-	menu.add_child(jogar)
-	var opcoes := [
-		["Perseguição: a fuga do vazador", _perseguir],
-		["Ranking dos detetives", _ir_ranking],
-		["Como jogar", _como_jogar],
-		["Sobre o jogo", _sobre],
-		["Trocar participante", _trocar],
+	var menu := Control.new()
+	menu.position = Vector2(318, 12)
+	menu.size = Vector2(312, 326)
+	menu.visible = false
+	ui.add_child(menu)
+	var ids: Array = Jogo.casos.keys()
+	var feitos := ids.filter(func(c): return Jogo.melhores.has(c)).size()
+	var portas := [
+		["Modo História", "Uma investigação em fases, do primeiro vazamento ao culpado", "EM BREVE", "historia", Color(1.0, 0.5, 0.6), _historia],
+		["Academia", "Escolha um caso no quadro e aprenda a reconhecer cada golpe", "%d de %d resolvidos" % [feitos, ids.size()], "caso03", Color(0.4, 0.95, 0.9), _ir_casos],
+		["Perseguição", "Alcance o vazador, anote a placa e registre a ocorrência", "Ação rápida", "perseguicao", Color(1.0, 0.8, 0.35), _perseguir_3d],
 	]
-	opcoes.insert(1, ["Perseguição 3D (protótipo)", _perseguir_3d])
+	var academia: Button
+	for k in portas.size():
+		var b := _porta(portas[k])
+		b.position = Vector2(0, k * 92)
+		menu.add_child(b)
+		if k == 1:
+			academia = b
+	var linha := HBoxContainer.new()
+	linha.position = Vector2(0, 280)
+	linha.size = Vector2(312, 26)
+	linha.add_theme_constant_override("separation", 6)
+	menu.add_child(linha)
+	var opcoes := [["Ranking", _ir_ranking], ["Como jogar", _como_jogar], ["Sobre", _sobre]]
+	if Jogo.participante.has("id"):
+		opcoes.append(["Sair", _trocar])
 	for o in opcoes:
 		var b := Button.new()
 		b.text = o[0]
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		b.add_theme_font_size_override("font_size", 11)
 		b.pressed.connect(o[1])
-		menu.add_child(b)
+		linha.add_child(b)
 	fundo.pronto.connect(func():
-		Abertura.deslizar(painel)
-		jogar.grab_focus())
+		Abertura.deslizar(menu)
+		academia.grab_focus())
 
 	var rodape := Label.new()
 	rodape.text = "Jogo educativo sobre vazamento de dados e LGPD · empresas e pessoas fictícias"
@@ -77,6 +73,36 @@ func _ready() -> void:
 	ui.add_child(_janela)
 
 
+## Cartão grande do menu: foto, título, descrição e uma etiqueta.
+func _porta(p: Array) -> Button:
+	var b := Button.new()
+	b.size = Vector2(312, 86)
+	b.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	for estado in ["normal", "hover", "pressed", "focus"]:
+		b.add_theme_stylebox_override(estado, StyleBoxEmpty.new())
+	var foto: Texture2D = load("res://assets/menu/%s.png" % p[3])
+	var cor: Color = p[4]
+	var breve: bool = p[2] == "EM BREVE"
+	b.draw.connect(func():
+		var f := ThemeDB.fallback_font
+		var aceso := b.is_hovered() or b.has_focus()
+		b.draw_rect(Rect2(0, 0, 312, 86), Color(0.05, 0.08, 0.13, 0.96) if aceso else Color(0.03, 0.045, 0.08, 0.92))
+		b.draw_texture_rect(foto, Rect2(4, 4, 120, 78), false, Color(0.85, 0.82, 0.9) if breve else (Color.WHITE if aceso else Color(0.82, 0.82, 0.86)))
+		b.draw_rect(Rect2(124, 4, 2, 78), cor)
+		b.draw_rect(Rect2(0, 0, 312, 86), cor if aceso else Color(cor, 0.4), false, 2.0 if aceso else 1.0)
+		b.draw_string(f, Vector2(134, 24), p[0], HORIZONTAL_ALIGNMENT_LEFT, 172, 17, cor)
+		b.draw_multiline_string(f, Vector2(134, 41), p[1], HORIZONTAL_ALIGNMENT_LEFT, 172, 10, 2, Color(0.85, 0.9, 0.94))
+		var w := f.get_string_size(p[2], HORIZONTAL_ALIGNMENT_LEFT, -1, 9).x + 10.0
+		b.draw_rect(Rect2(134, 64, w, 14), Color(cor, 0.2))
+		b.draw_string(f, Vector2(139, 75), p[2], HORIZONTAL_ALIGNMENT_LEFT, -1, 9, cor))
+	b.pressed.connect(p[5])
+	return b
+
+
+func _historia() -> void:
+	_mostrar("Modo História", "Em breve!\n\nUma investigação em fases, em que cada pista leva à próxima.\n\nEnquanto isso, a Academia já tem %d casos abertos esperando um detetive." % Jogo.casos.size())
+
+
 func _fechar() -> void:
 	_janela.visible = false
 	Jogo.som("blip")
@@ -88,12 +114,6 @@ func _comecar(caso := 2) -> void:
 	Jogo.caso = caso
 	Jogo.reiniciar()
 	Jogo.ir(Jogo.dados_caso()["inicio"])
-
-
-func _perseguir() -> void:
-	Jogo.som("blip")
-	Perseguicao3D.veio_daqui = false
-	Jogo.ir("res://cenas/Perseguicao.tscn")
 
 
 func _perseguir_3d() -> void:
@@ -114,7 +134,7 @@ func _ir_ranking() -> void:
 func _trocar() -> void:
 	Jogo.som("blip")
 	Jogo.sair_participante()
-	Jogo.ir("res://cenas/Cadastro.tscn")
+	Jogo.ir("res://cenas/Titulo.tscn")
 
 
 func _mostrar(titulo: String, texto: String) -> void:
@@ -145,7 +165,7 @@ func _mostrar(titulo: String, texto: String) -> void:
 
 func _como_jogar() -> void:
 	_mostrar("Como jogar",
-		"• Escolha um caso em Jogar. São %d casos, incluindo golpes com inteligência artificial.
+		"• Na Academia, toque numa foto do quadro para escolher o caso. São %d casos, incluindo golpes com inteligência artificial.
 • Andar: A/D ou setas (no celular, botões < e >).\n• Investigar e conversar: E, Espaço ou clique no balão que aparece.\n• Escolhas: clique ou use as teclas 1, 2, 3.\n• Caderno de pistas: Tab. Tudo o que você aprende fica anotado lá.\n• Na lupa e no \"Atue rapidamente\", use o mouse ou o toque.\n\nEm cada caso você investiga um golpe ou incidente com dados pessoais e ajuda as pessoas a agir certo. No fim, você recebe um relatório com nota, percentual de acertos e um resumo para revisar. Cada pergunta conta: o percentual considera só o acerto de primeira." % Jogo.casos.size())
 
 

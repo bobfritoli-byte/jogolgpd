@@ -84,8 +84,13 @@ func _rodar() -> void:
 	var com_servidor := OS.get_environment("SERVIDOR") != ""
 	jogo.sair_participante()
 	get_tree().change_scene_to_file("res://cenas/Titulo.tscn")
+	var inicio := await esperar_cena("Titulo")
+	ok(inicio != null and not jogo.participante.has("id"), "a tela inicial abre sem pedir cadastro")
+	ProjectSettings.set_setting("detetive/cadastro_obrigatorio", true)
+	jogo.ir("res://cenas/Titulo.tscn")
 	var cad := await esperar_cena("Cadastro")
-	ok(cad != null, "sem cadastro, o título leva ao cadastro")
+	ok(cad != null, "com cadastro obrigatório ligado, o título leva ao cadastro")
+	ProjectSettings.set_setting("detetive/cadastro_obrigatorio", false)
 	await foto("00_cadastro", 20)
 	ok(cad.validar() != "", "cadastro vazio é recusado")
 	cad.nome.text = "Teste da Silva"
@@ -418,7 +423,15 @@ func roteiros(com_servidor: bool) -> void:
 func telas(com_servidor: bool) -> void:
 	jogo.ir("res://cenas/Casos.tscn")
 	var casos := await esperar_cena("Casos")
-	ok(casos != null, "tela de casos abre")
+	ok(casos != null, "quadro da Academia abre")
+	ok(casos._cartoes.size() == 10 and jogo.casos[2]["titulo"].begins_with("Caso 1 ·") and jogo.casos[11]["titulo"].begins_with("Caso 10 ·"), "dez casos, numerados de 1 a 10")
+	ok(jogo.casos[2]["titulo_servidor"].begins_with("Caso 2 ·"), "o servidor recebe o título de sempre")
+	for c in jogo.casos:
+		ok(casos.SINOPSES.has(c) and ResourceLoader.exists("res://assets/menu/caso%02d.png" % c), "caso %d tem foto e sinopse" % c)
+	casos.escolher(9)
+	ok(casos._det_titulo.text.contains("Reembolso"), "escolher mostra o caso embaixo")
+	casos._cartoes[4].pressed.emit()
+	ok(casos.escolhido == 4 and get_tree().current_scene == casos, "primeiro toque só escolhe")
 	await foto("21_casos", 20)
 	jogo.ir("res://cenas/Ranking.tscn")
 	var rk := await esperar_cena("Ranking")

@@ -238,12 +238,9 @@ func _registrar() -> void:
 	b.grab_focus()
 
 
-## O gancho: leva ao Caso 2. Quem ainda não se cadastrou passa pela ficha antes.
+## O gancho: leva ao primeiro caso.
 func _investigar() -> void:
 	Jogo.som("blip")
-	if not Jogo.participante.has("id"):
-		Jogo.ir("res://cenas/Cadastro.tscn")
-		return
 	Jogo.caso = 2
 	Jogo.reiniciar()
 	Jogo.ir(Jogo.dados_caso()["inicio"])
