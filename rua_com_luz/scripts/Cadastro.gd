@@ -93,6 +93,17 @@ func _ready() -> void:
 		Jogo.ir("res://cenas/Perseguicao.tscn"))
 	ui.add_child(livre)
 	fundo.pronto.connect(func(): livre.visible = true)
+	if not DisplayServer.is_touchscreen_available():
+		var livre_3d := Button.new()
+		livre_3d.text = "Perseguição 3D (protótipo)"
+		livre_3d.position = Vector2(56, 256)
+		livre_3d.visible = false
+		livre_3d.add_theme_font_size_override("font_size", 12)
+		livre_3d.pressed.connect(func():
+			Jogo.som("blip")
+			Jogo.ir("res://cenas/Perseguicao3D.tscn"))
+		ui.add_child(livre_3d)
+		fundo.pronto.connect(func(): livre_3d.visible = true)
 
 	for c in [nome, origem, email]:
 		c.text_submitted.connect(func(_t): _proximo(c))
