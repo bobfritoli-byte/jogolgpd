@@ -495,7 +495,7 @@ func perseguicao() -> void:
 				break
 			p.passo(1.0 / 60.0, pilotar(p, true) if boa else 0.0)
 		ok(p.acabou, "perseguição %d termina (%.0f s, %d letras, %d de %d fichas, %d batidas)" % [rodada + 1, p.t, p.lidas, p.pegas, p.caidas, p.batidas])
-		ok(p._sacos.has("inicio") and p._sacos.has("batida"), "o detetive resmunga (%d motivos)" % p._sacos.size())
+		ok(p._sacos.has("inicio") and p._sacos.has("batida") == (p.batidas > 0), "o detetive resmunga (%d motivos)" % p._sacos.size())
 		if p.lidas == 7:
 			completas += 1
 		await aguardar(func(): return p._painel != null)

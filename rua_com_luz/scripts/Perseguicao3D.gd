@@ -65,6 +65,8 @@ var _avisos: Array = []
 var _sacos := {}
 var _fala_t := 0.0
 var _quieto := 0.0
+var _punho := false
+var _v_inclina := 0.0
 
 
 func _ready() -> void:
@@ -459,6 +461,7 @@ func resmungar(motivo: String, chance := 1.0, urgente := false) -> void:
 	fala = _sacos[motivo].pop_back()
 	_fala_t = 1.6 + fala.length() * 0.045
 	_quieto = _fala_t + 2.5
+	_punho = motivo in ["batida", "ficha", "longe", "tempo"]
 	Jogo.som("tecla", -4.0)
 
 
@@ -467,13 +470,16 @@ func resmungar(motivo: String, chance := 1.0, urgente := false) -> void:
 func _posicionar(delta: float) -> void:
 	var agora := Time.get_ticks_msec() / 1000.0
 	_det["no"].transform = rua.quadro(s, x, altura())
-	_det["corpo"].rotation = Vector3(0.25 * cos(PI * salto) if salto >= 0.0 else 0.0, -vx * 0.03, -vx * 0.075)
+	_det["corpo"].position.y = absf(sin(s * 1.7)) * 0.012
+	# levanta o punho enquanto reclama
+	Veiculos3D.posar(_det, -vx * 0.07, "punho" if correndo and _fala_t > 0.7 and _punho else "")
 	_det["no"].get_node("Sombra").position.y = 0.03 - altura()
-	_det["cachecol"].rotation = Vector3(0.25 + sin(agora * 11.0) * 0.16, sin(agora * 7.0) * 0.3, 0)
 	_det["corpo"].visible = invencivel <= 0.0 or acabou or fmod(invencivel, 0.34) > 0.1
 	var dx := FAIXAS[v_faixa] - v_x as float
 	_vaz["no"].transform = rua.quadro(s + dist, v_x)
-	_vaz["corpo"].rotation.z = lerpf(_vaz["corpo"].rotation.z, -clampf(dx, -1.0, 1.0) * 0.32, 1.0 - exp(-8.0 * delta))
+	_v_inclina = lerpf(_v_inclina, -clampf(dx, -1.0, 1.0) * 0.4, 1.0 - exp(-8.0 * delta))
+	# olha para trás de vez em quando, se o detetive está colado
+	Veiculos3D.posar(_vaz, _v_inclina, "olha" if correndo and dist < 13.0 and fmod(t, 3.4) < 1.1 else "")
 	for o in obstaculos:
 		o["no"].transform = rua.quadro(o["s"], o["x"])
 	for f in fichas:

@@ -265,12 +265,13 @@ func _montar(k: int) -> Node3D:
 				break
 			# a clínica abre a rua, do lado direito
 			var p: Array = Perseguicao.PREDIOS[0] if k == 0 and lado > 0.0 and antes == "" else cabe[rng.randi() % cabe.size()]
-			_predio(no, p, s + _largura(p) / 2.0, lado, rng)
+			_predio(no, p, s + _largura(p) / 2.0, _de_frente(s + _largura(p) / 2.0, lado), rng)
 			antes = p[0]
 			s += _largura(p) + 0.15
 		for i in 3:
 			_poste(no, ini + 12.0 + i * 24.0 + (6.0 if lado > 0.0 else 0.0), lado)
-		_araucaria(no, fim + rng.randf_range(2.0, 12.0), lado * rng.randf_range(15.0, 22.0), rng)
+		_transversal(no, fim + ESQUINA + 0.3, lado, rng)
+		_araucaria(no, fim + 10.5, lado * rng.randf_range(11.0, 15.0), rng)
 	if k % 3 == 1:
 		_ponto_tubo(no, ini + 40.0, 1.0 if k % 2 else -1.0)
 	_semaforo(no, fim - 0.5, rng.randf() < 0.5)
@@ -280,6 +281,23 @@ func _montar(k: int) -> Node3D:
 		var torre := caixa(no, Vector3(13, 48, 13), t.origin + Vector3(0, h - 26.0, 0), _piso("torre"))
 		torre.rotation.y = rng.randf() * TAU
 	return no
+
+
+## O outro lado da rua transversal, de frente para quem vem.
+func _transversal(no: Node3D, s: float, lado: float, rng: RandomNumberGenerator) -> void:
+	var r := rumo(s)
+	var z := Vector3(-sin(r), 0, cos(r))
+	var x := PAREDE + 0.2
+	var antes := ""
+	for i in 3:
+		var cabe: Array = Perseguicao.PREDIOS.filter(func(q): return not q[0] in [antes, "clinica"])
+		var p: Array = cabe[rng.randi() % cabe.size()]
+		antes = p[0]
+		x += _largura(p) / 2.0
+		_predio(no, p, s, Transform3D(Basis(Vector3.UP.cross(z), Vector3.UP, z), ponto(s, x * lado, 0.1)), rng)
+		x += _largura(p) / 2.0 + 0.15
+	var luz := ponto(s - 5.0, lado * 10.0, 4.5)
+	_luz(no, s, luz, Color(1.0, 0.78, 0.5), 11.0, 1.6)
 
 
 func _largura(p: Array) -> float:
@@ -328,12 +346,12 @@ func _de_frente(s: float, lado: float, x := PAREDE) -> Transform3D:
 	return t
 
 
-func _predio(no: Node3D, p: Array, s: float, lado: float, rng: RandomNumberGenerator) -> void:
+func _predio(no: Node3D, p: Array, s: float, onde: Transform3D, rng: RandomNumberGenerator) -> void:
 	var tex := _imagem(p[0])
 	var tam := Vector2(tex.get_width(), tex.get_height()) / PX_POR_METRO
 	var larg := _largura(p)
 	var casa := Node3D.new()
-	casa.transform = _de_frente(s, lado)
+	casa.transform = onde
 	no.add_child(casa)
 	placa(casa, tam, Vector3(0, tam.y / 2.0, 0), _fachada(p[0], false))
 	placa(casa, tam, Vector3(0, tam.y / 2.0, 0.03), _fachada(p[0], true))
@@ -429,9 +447,9 @@ func _araucaria(no: Node3D, s: float, x: float, rng: RandomNumberGenerator) -> v
 	a.position = ponto(s, x)
 	no.add_child(a)
 	var h := snappedf(rng.randf_range(8.0, 11.0), 1.0)
-	cilindro(a, 0.28, h, Vector3(0, h / 2.0, 0), cor(Color(0.2, 0.14, 0.12)), Vector3.ZERO, 0.18)
+	cilindro(a, 0.28, h, Vector3(0, h / 2.0, 0), cor(Color(0.34, 0.24, 0.2)), Vector3.ZERO, 0.18)
 	for i in 3:  # copa em taça, larga em cima
-		cilindro(a, 0.5, 0.75, Vector3(0, h - 1.7 + i * 0.85, 0), cor(Color(0.09, 0.19 + i * 0.03, 0.13)), Vector3(0, i * 0.4, 0), 2.1 + i * 0.6)
+		cilindro(a, 0.5, 0.75, Vector3(0, h - 1.7 + i * 0.85, 0), cor(Color(0.17, 0.34 + i * 0.05, 0.22)), Vector3(0, i * 0.4, 0), 2.1 + i * 0.6)
 
 
 func _ponto_tubo(no: Node3D, s: float, lado: float) -> void:
