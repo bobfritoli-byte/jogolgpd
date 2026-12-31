@@ -718,6 +718,23 @@ func _criar_sons() -> void:
 			a.append(v)
 		_sons[nome] = _wav(a, taxa)
 	_criar_passos(taxa, rng)
+	# latido (dois) e miado
+	var au := PackedFloat32Array()
+	var gato := PackedFloat32Array()
+	var f1 := 0.0
+	var f2 := 0.0
+	for i in int(taxa * 0.42):
+		var t := fmod(i / float(taxa), 0.21)
+		f1 += TAU * (430.0 - 900.0 * t) / taxa
+		var env := minf(1.0, t * 160.0) * exp(-22.0 * t)
+		au.append((sin(f1) + 0.6 * sin(f1 * 2.0) + 0.4 * sin(f1 * 3.1) + rng.randf_range(-0.5, 0.5)) * 0.42 * env)
+	for i in int(taxa * 0.62):
+		var t := i / (taxa * 0.62)
+		f2 += TAU * (520.0 + 330.0 * sin(PI * pow(t, 0.7)) - 90.0 * t) / taxa
+		var boca := sin(PI * minf(1.0, t * 1.15))
+		gato.append((sin(f2) * 0.5 + sin(f2 * 2.0) * 0.38 * boca + sin(f2 * 3.0) * 0.26 * boca + sin(f2 * 4.0) * 0.1) * 0.5 * pow(sin(PI * minf(1.0, t)), 0.6))
+	_sons["latido"] = _wav(au, taxa)
+	_sons["miado"] = _wav(gato, taxa)
 	_sons["chute"] = _tom([95, 60], 0.09, "seno", 0.7)
 	_sons["lata"] = _tom([1870, 2430, 1540, 2110], 0.045, "quadrada", 0.16)
 	_sons["telefone"] = _tom([440, 480, 440, 480, 440, 480], 0.09, "quadrada", 0.14)

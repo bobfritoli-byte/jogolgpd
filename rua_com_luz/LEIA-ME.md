@@ -67,3 +67,5 @@ Desempenho em celular, volume dos passos e dificuldade da perseguição com joga
 - **Para ligar o jogo da Zaíra:** preencha `JOGO_DA_ZAIRA` no começo de `scripts/Computador.gd` com um endereço `https://` ou uma cena `res://`.
 - Música "A Última Ficha" (`assets/musica/ultima_ficha.ogg`) toca na rua e abaixa nos interiores. Botão "Música" na tela inicial e no jogo, ou tecla M.
 - Na tenda toca `assets/musica/zaira.ogg` (o mantra da Zaíra), no radinho dela. Cada lugar escolhe a sua em `Historia.gd`, com `Jogo.trilha(nome)`.
+- A rua ganhou vida: Bar Noir com mesas de ferro e quatro fregueses, garçom, mais pedestres, dois cachorros, dois gatos e o ligeirinho Inter 2 parado na estação-tubo. Tudo em `Quadra3D.gd` (`_mesas_do_bar`, `_ligeirinho`) e `Historia.gd` (`_povoar`, `_mover_bichos`). Depois do carinho, o caramelo segue o detetive.
+- `assets/bichos/`: animais do Quaternius (CC0, domínio público), refeitos por `tools/preparar_bichos.py` a partir de `ShibaInu.gltf` e `Husky.gltf` do pacote Ultimate Animated Animals.

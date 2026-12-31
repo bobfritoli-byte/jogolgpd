@@ -25,5 +25,20 @@
   "dur": 10.967,
   "metros": 0.0,
   "ciclo": true
+ },
+ "papo": {
+  "dur": 7.967,
+  "metros": 0.0,
+  "ciclo": true
+ },
+ "rindo": {
+  "dur": 6.633,
+  "metros": 0.0,
+  "ciclo": true
+ },
+ "bebendo": {
+  "dur": 6.633,
+  "metros": 0.0,
+  "ciclo": true
  }
 }

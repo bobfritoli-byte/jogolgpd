@@ -46,6 +46,10 @@ var _centro := Vector2.ZERO
 var _manche := Vector2.ZERO
 var _passeio: Array = []          # pedestres: {no, pasta, x, s, de, ate, dir}
 var _capuz := {}
+var _bar := {}                    # nome na conversa -> boneco sentado no bar
+var _garcom: Boneco3D
+var _bichos := {}                 # {no, fig, v, casa, medo}
+var _guia: MeshInstance3D         # a guia do cachorro que passeia
 var _brilhos := {}
 var _foco: Boneco3D               # com quem ele está conversando
 var _quem_fala := ""
@@ -199,11 +203,121 @@ func _enfeitar_rua() -> void:
 			rua.cilindro(no, 0.045, 0.13, Vector3.ZERO, rua.cor(Color(0.85, 0.15, 0.15), 0.9), Vector3(0, 0, PI / 2.0))
 			rua.cilindro(no, 0.04, 0.134, Vector3.ZERO, rua.cor(Color(0.8, 0.82, 0.86), 0.9), Vector3(0, 0, PI / 2.0))
 		_soltos.append({"no": no, "raio": o[1], "bola": o[0], "v": Vector3.ZERO})
-	for p in [["pedestre_a", -6.7, 100.0, 86.0, 120.0, 1.0], ["pedestre_b", 6.2, 142.0, 112.0, 151.0, -1.0]]:
+	_povoar()
+	for p in [["pedestre_a", -6.0, 96.0, 86.0, 102.5, 1.0], ["pedestre_b", 6.2, 142.0, 121.0, 151.0, -1.0], ["pedestre_c", 6.15, 99.0, 86.5, 105.0, 1.0], ["pedestre_d", -5.72, 144.5, 135.5, 148.5, -1.0]]:
 		var no := Node3D.new()
 		rua.add_child(no)
 		rua.sombra(no, 0.9)
 		_passeio.append({"no": no, "fig": _boneco(no, p[0]), "x": p[1], "s": p[2], "de": p[3], "ate": p[4], "dir": p[5]})
+
+
+## Gente no bar, garçom, cachorros e gatos.
+func _povoar() -> void:
+	for g in [["Seu Nestor", "nestor", 0, 1.0, ["papo", "rindo", "bebendo", "sentado_fala"]], ["Beto", "beto", 0, -1.0, ["papo", "bebendo", "rindo"]], ["Ivone", "ivone", 1, 1.0, ["papo", "sentado", "rindo"]], ["Carla", "carla", 1, -1.0, ["bebendo", "papo", "sentado"]]]:
+		var b := _boneco(rua, g[1])
+		b.position = Vector3(-6.6, 0.12, -Quadra3D.MESAS[g[2]] - g[3] * 0.7)
+		b.sentado = true
+		b.rotina = g[4]
+		b.encarar(Vector3(0, 0, g[3]))
+		b.mover(0.0, 0.0)
+		if "bebendo" in g[4]:
+			b.dar_copo()
+		_bar[g[0]] = b
+	_garcom = _boneco(rua, "garcom")
+	_garcom.position = Vector3(-7.2, 0.16, -110.0)
+	_garcom.encarar(Vector3(1, 0, 0.1))
+	for b in [["caramelo", Vector3(-5.6, 0.16, -109.6), Vector3(-1, 0, 0.4)], ["malhado", Vector3(-5.4, 0.16, -143.0), Vector3(0, 0, 1)], ["gato_preto", Vector3(-6.55, 0.16, -148.7), Vector3(0.7, 0, 0.7)], ["gato_laranja", Vector3(-6.62, 0.89, -113.72), Vector3(0.8, 0, 0.5)]]:
+		var no := Node3D.new()
+		no.position = b[1]
+		rua.add_child(no)
+		rua.sombra(no, 0.5)
+		var f := Bicho3D.criar(b[0])
+		no.add_child(f)
+		f.encarar(b[2])
+		_bichos[b[0]] = {"no": no, "fig": f, "v": 0.0, "casa": b[1], "medo": 0.0}
+	_guia = rua.caixa(rua, Vector3(0.012, 0.012, 1.0), Vector3.ZERO, rua.cor(Color(0.8, 0.2, 0.2), 0.6))
+
+
+func _mover_bichos(dt: float) -> void:
+	# o caramelo: depois do primeiro carinho, anda atrás do detetive
+	var c: Dictionary = _bichos["caramelo"]
+	var no: Node3D = c["no"]
+	# anda do lado, não na frente da câmera
+	var lado := olhando.rotated(Vector3.UP, -PI / 2.0) * 0.95 - olhando * 0.15 if fase.caramelo else Vector3.ZERO
+	var falta := pos + lado - no.position
+	falta.y = 0.0
+	var longe := falta.length()
+	var quer := 0.0
+	if fase.caramelo:
+		if longe > (0.25 if c["v"] > 0.1 else 0.9):
+			quer = clampf(longe * 1.9, 0.5, 4.6)
+		c["fig"].cheirando = fmod(tempo_real(), 13.0) > 9.0
+	else:
+		c["fig"].cheirando = longe > 3.0
+	c["v"] = move_toward(c["v"], quer, 6.0 * dt)
+	if c["v"] > 0.05:
+		var antes := no.position
+		var p := _desviar(no.position + falta.normalized() * c["v"] * dt)
+		no.position = Vector3(p.x, move_toward(no.position.y, 0.16 if absf(p.x) > Rua3D.MEIA_PISTA else 0.0, 1.2 * dt), p.z)
+		if longe > 14.0:  # ficou preso: aparece mais perto, fora da vista
+			no.position = pos + Vector3(0, 0, 4.0).rotated(Vector3.UP, giro)
+		c["fig"].mover(dt, Vector2(p.x - antes.x, p.z - antes.z).length() / maxf(dt, 0.0001), falta)
+	else:
+		c["fig"].mover(dt, 0.0, pos - no.position if fase.caramelo or longe < 3.0 else Vector3.ZERO, longe)
+	# o malhado vai na guia, à frente da dona
+	var dona: Dictionary = _passeio[3]
+	var m: Dictionary = _bichos["malhado"]
+	var alvo: Vector3 = dona["no"].position + Vector3(0.42, 0, -dona["dir"] * 0.95)
+	var anda: Vector3 = alvo - m["no"].position
+	anda.y = 0.0
+	var vel := clampf(anda.length() * 4.0, 0.0, 3.0)
+	if anda.length() > 0.03:
+		m["no"].position += anda.normalized() * minf(anda.length(), vel * dt)
+	m["fig"].mover(dt, vel if anda.length() > 0.05 else 0.0, anda if anda.length() > 0.15 else Vector3.ZERO, m["no"].position.distance_to(pos))
+	var mao: Vector3 = dona["no"].position + Vector3(0.24, 0.86, -dona["dir"] * 0.12)
+	var coleira: Vector3 = m["no"].position + Vector3(0, 0.42, 0) - m["fig"].global_basis.z * 0.2
+	_guia.look_at_from_position((mao + coleira) / 2.0, coleira, Vector3.UP)
+	_guia.scale = Vector3(1, 1, mao.distance_to(coleira))
+	# o gato preto foge de quem chega correndo e volta para a porta da tenda
+	var g: Dictionary = _bichos["gato_preto"]
+	var gn: Node3D = g["no"]
+	var dg := gn.position - pos
+	dg.y = 0.0
+	if dg.length() < 3.0 and _ritmo > 2.4 and g["medo"] <= 0.0:
+		g["medo"] = 6.0
+		Jogo.som("miado", -6.0)
+	g["medo"] = maxf(0.0, g["medo"] - dt)
+	var ate: Vector3 = Vector3(-7.4, 0.16, -153.2) if g["medo"] > 0.0 else g["casa"]
+	var vai := ate - gn.position
+	vai.y = 0.0
+	var vg := 0.0
+	if vai.length() > 0.08:
+		vg = 2.6 if g["medo"] > 0.0 else 0.6
+		gn.position += vai.normalized() * minf(vai.length(), vg * dt)
+	g["fig"].mover(dt, vg, vai if vg > 0.0 else (-dg if dg.length() < 5.0 else Vector3.ZERO), dg.length())
+	var l: Dictionary = _bichos["gato_laranja"]
+	l["fig"].mover(dt, 0.0, Vector3.ZERO, l["no"].position.distance_to(pos))
+	for b in _bichos.values():
+		b["no"].visible = absf(b["no"].position.z - pos.z) < (20.0 if _leve else 36.0)
+		if Engine.get_process_frames() % 6 == 0 and b["no"].visible:
+			b["fig"].iluminar(rua.fontes)
+
+
+func _mover_bar(dt: float, quem: String) -> void:
+	var longe := absf(pos.z + 111.0)
+	var ve := longe < (24.0 if _leve else 40.0)
+	for nome in _bar:
+		var b: Boneco3D = _bar[nome]
+		b.visible = ve
+		if ve:
+			b.falando = quem == nome and Jogo.dialogo._digitando
+			b.alvo_olhar = pos + Vector3(0, 1.6 + _altura(), 0) if quem != "" and _foco in _bar.values() else Vector3.INF
+			b.iluminar(rua.fontes, dt)
+			b.mover_de_longe(dt, 0.0, Vector3.ZERO, b.position.distance_to(pos))
+	_garcom.visible = ve
+	if ve:
+		_garcom.iluminar(rua.fontes, dt)
+		_garcom.mover_de_longe(dt, 0.0, Vector3.ZERO, _garcom.position.distance_to(pos))
 
 
 func _exit_tree() -> void:
@@ -287,6 +401,7 @@ func comecar(guardado: ConfigFile = null) -> void:
 		Jogo.caderno_mudou.emit()
 		clareza = guardado.get_value("fase1", "clareza", 100.0)
 		grafo = guardado.get_value("fase1", "grafo", [])
+		fase.caramelo = guardado.get_value("fase1", "caramelo", false)
 		fase.tenda_vista = guardado.get_value("fase1", "tenda", false)
 		entrar(guardado.get_value("fase1", "lugar"), true)
 	else:
@@ -298,7 +413,7 @@ func _salvar() -> void:
 	if not jogando:
 		return
 	var cf := ConfigFile.new()
-	for c in [["etapa", fase.etapa], ["pistas", fase.pistas], ["tempo", tempo], ["caderno", Jogo.caderno], ["lugar", lugar], ["clareza", clareza], ["grafo", grafo], ["tenda", fase.tenda_vista]]:
+	for c in [["etapa", fase.etapa], ["pistas", fase.pistas], ["tempo", tempo], ["caderno", Jogo.caderno], ["lugar", lugar], ["clareza", clareza], ["grafo", grafo], ["tenda", fase.tenda_vista], ["caramelo", fase.caramelo]]:
 		cf.set_value("fase1", c[0], c[1])
 	cf.save(ARQ)
 
@@ -351,6 +466,8 @@ func _colocar(novo: String, onde: Vector3, olha: Vector3) -> void:
 	Jogo.ambiente(-16.0 if novo == "rua" else -26.0)
 	_ritmo = 0.0
 	_corpo.position = Vector3(pos.x, _altura(), pos.z)
+	if novo == "rua" and fase and fase.caramelo:  # ele esperou na porta
+		_bichos["caramelo"]["no"].position = Vector3(pos.x, _altura(), pos.z) + olhando.rotated(Vector3.UP, -PI / 2.0) * 0.95
 	boneco.encarar(olhando)
 	boneco.mover(0.0, 0.0)
 	boneco.ambiente(novo)
@@ -398,6 +515,7 @@ func ponto_perto() -> Dictionary:
 	for p in pontos:
 		var d := Vector2(p["pos"].x - pos.x, p["pos"].z - pos.z).length()
 		if d < p.get("raio", ALCANCE):
+			d += p.get("peso", 0.0)
 			d -= 0.5 if p.get("item", false) and not fase.pistas.has(p["id"]) else 0.0
 			if d < nota:
 				nota = d
@@ -418,7 +536,7 @@ func agir() -> void:
 	dir.y = 0.0
 	if dir.length() > 0.05:
 		olhando = dir.normalized()
-	_foco = _gente.get(p["id"])
+	_foco = p.get("foco", _gente.get(p["id"]))
 	await p["acao"].call()
 	_foco = null
 	if is_inside_tree() and lugar != "" and not _ocupado:
@@ -762,7 +880,15 @@ func _mover_gente(dt: float) -> void:
 	if lugar != "rua":
 		return
 	_rolar(dt)
+	if _bar.has(quem):  # na mesa do bar, a câmera procura quem está falando
+		_foco = _bar[quem]
+	_mover_bar(dt, quem)
+	_mover_bichos(dt)
+	for p in pontos:
+		if p.has("bicho"):
+			p["pos"] = _bichos[p["bicho"]]["no"].position + Vector3(0, 0.3, 0)
 	for p in _passeio:
+		p["no"].visible = absf(-p["s"] - pos.z) < (24.0 if _leve else 40.0)
 		var perto := Vector2(p["x"] - pos.x, -p["s"] - pos.z).length() < 1.5
 		if not perto:
 			p["s"] += p["dir"] * 1.3 * dt

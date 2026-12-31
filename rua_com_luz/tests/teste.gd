@@ -768,8 +768,11 @@ func historia() -> void:
 		ok(not jogo._musica.stream_paused, "música: liga de novo")
 		await investigar(h, "p_agencia")
 		ok(h.lugar == "rua", "história: a agência só abre na hora certa")
-		for id in ["tiao", "folheto", "cartaz"]:
+		for id in ["tiao", "caramelo", "bar", "folheto", "cartaz", "Olhar o ligeirinho", "gato_preto"]:
 			await investigar(h, id)
+		for i in 240:
+			h._mover_bichos(1.0 / 60.0)
+		ok(h.fase.caramelo and h._bichos["caramelo"]["no"].position.distance_to(h.pos) < 2.0, "história: o caramelo acompanha o detetive")
 		await investigar(h, "p_casa")
 		ok(h.lugar == "casa", "história: entra na casa")
 		for id in ["lourdes", "bloco", "boleto", "foto", "remedio", "extrato"]:

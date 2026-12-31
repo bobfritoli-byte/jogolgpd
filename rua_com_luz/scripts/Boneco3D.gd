@@ -9,7 +9,7 @@ extends Node3D
 signal pisou
 
 const PASTA := "res://assets/gente/"
-const MULHERES := ["lourdes", "celia", "pedestre_a", "zaira"]
+const MULHERES := ["lourdes", "celia", "pedestre_a", "zaira", "ivone", "carla", "pedestre_d"]
 ## [luz geral, luz de cima, direção de onde ela vem]
 const AMBIENTES := {
 	"rua": [Color(0.36, 0.38, 0.56), Color(0.42, 0.46, 0.66), Vector3(0.3, 0.9, 0.35)],
@@ -25,6 +25,8 @@ static var _sombreador: Shader
 var sentado := false
 var pensando := false             # sentado, mão no queixo e olhos fechados
 var falando := false
+var rotina: Array = []            # sentado na mesa: animações que se alternam
+var _troca := 0.0
 var rumo := 0.0
 var fase := 0.0                   # posição no ciclo da caminhada, de 0 a 1
 var alvo_olhar := Vector3.INF     # ponto do mundo que a cabeça acompanha
@@ -202,6 +204,28 @@ void fragment() {
 	(m.material_override as ShaderMaterial).set_shader_parameter("forca", forca)
 
 
+## Copo americano na mão direita.
+func dar_copo() -> void:
+	var presa := BoneAttachment3D.new()
+	presa.bone_name = "Bip01 R Hand"
+	_esq.add_child(presa)
+	var c := MeshInstance3D.new()
+	var b := CylinderMesh.new()
+	b.top_radius = 0.036
+	b.bottom_radius = 0.028
+	b.height = 0.1
+	b.radial_segments = 8
+	b.rings = 1
+	c.mesh = b
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.albedo_color = Color(0.92, 0.7, 0.28)
+	c.material_override = m
+	c.position = Vector3(0.09, -0.04, 0.0)
+	c.rotation = Vector3(PI / 2.0, 0, 0)
+	presa.add_child(c)
+
+
 func _por_celular() -> void:
 	var presa := BoneAttachment3D.new()
 	presa.bone_name = "Bip01 R Hand"
@@ -292,6 +316,14 @@ func mover(dt: float, vel: float, dir := Vector3.ZERO) -> void:
 func _escolher(vel: float, girando: bool, dt: float) -> void:
 	if pensando:
 		_tocar("pensar", 0.6)
+	elif sentado and not rotina.is_empty():
+		_troca -= dt
+		if falando:
+			_tocar("papo", 0.4)
+			_troca = 0.5
+		elif _troca < 0.0:
+			_troca = randf_range(5.0, 9.0)
+			_tocar(rotina[randi() % rotina.size()], 0.5)
 	elif sentado:
 		var tipo := "sentado_fala" if falando else ("sentado" if _medidas.has("sentado") else "celular")
 		_tocar(tipo, 0.5)

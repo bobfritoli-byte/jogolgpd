@@ -142,6 +142,8 @@ const ALMOFADA := Vector3(0, 0.45, 1.45)
 const CRACHA := Vector3(0.9, 0.05, -108.6)
 var _largou := false
 var tenda_vista := false
+var ouviu_bar := false
+var caramelo := false             # já fez carinho: agora ele segue o detetive
 
 
 func pontos(lugar: String) -> Array:
@@ -161,8 +163,14 @@ func pontos(lugar: String) -> Array:
 				_olhar(Vector3(-6.0, 1.2, -139.0), "Ler as manchetes", ["\"PREVIDÊNCIA NEGA VAZAMENTO: 'está tudo sob controle'\".", "Negar é rápido. Avisar as pessoas é que demora."]),
 				_olhar(Vector3(5.45, 0.9, -119.6), "Olhar a caixa de correio", ["Uma carta de banco presa na abertura. Pela janelinha dá para ler nome, endereço e metade do CPF.", "Empurro para dentro. Curioso já tem demais nesta cidade."]),
 				_olhar(Vector3(5.35, 0.4, -97.0), "Olhar o hidrante", ["Vazamento zero. Podia dar aula na agência."]),
-				_olhar(h.rua.ponto(111.5, -7.0, 0.3), "Olhar o bar", ["Bar Noir. Fechado para reforma. Justo hoje."]),
+				_olhar(h.rua.ponto(111.5, -7.0, 0.3), "Olhar o bar", ["Bar Noir. Mesa de ferro, conversa alta e fofoca de graça. A melhor fonte da cidade."]),
+				{"id": "bar", "pos": Vector3(-6.3, 0.9, -108.6), "foco": h._bar["Seu Nestor"], "texto": "Falar com o pessoal do bar", "acao": _no_bar, "ao_lado": Vector3(-5.55, 0, -108.5), "alto": 0.9, "raio": 1.7},
+				_olhar(Vector3(-2.2, 1.0, -125.5), "Olhar o ligeirinho", ["Inter 2. Dá a volta na cidade inteira e ainda para na minha rua.", "O cartão do ônibus sabe onde eu subi, onde desci e a que horas. Dado pessoal também anda de ligeirinho."]),
+				{"id": "gato_preto", "bicho": "gato_preto", "pos": Vector3(-6.55, 0.4, -148.7), "texto": "Chamar o gato", "acao": _gato, "alto": 0.5, "raio": 1.5, "peso": 0.4},
+				_olhar(Vector3(-6.6, 0.9, -113.7), "Olhar o gato na mesa", ["Um gato laranja, dono da mesa três. O garçom já desistiu de cobrar."]),
 			]
+			if not caramelo:
+				l.append({"id": "caramelo", "bicho": "caramelo", "pos": Vector3(-5.6, 0.4, -109.6), "texto": "Fazer carinho", "acao": _caramelo, "alto": 0.5, "raio": 1.6, "peso": 0.2})
 			if _largou and not pistas.has("cracha"):
 				l.append(_papel("cracha", CRACHA, "Pegar o crachá"))
 		"casa":
@@ -332,6 +340,40 @@ func _porta_agencia() -> void:
 		await _falar([["Detetive", "Agência da Previdência. Antes preciso saber o que perguntar. Primeiro, a Dona Lourdes."]])
 		return
 	h.entrar("agencia")
+
+
+func _caramelo() -> void:
+	Jogo.som("latido", -4.0)
+	await _falar([
+		["Detetive", "Um caramelo. Toda rua do Brasil tem um."],
+		["Detetive", "Sem coleira, sem cadastro, sem CPF. O único desta cidade que ninguém consegue vazar."],
+		["Narrador", "Ele abanou o rabo. Pelo visto, você acaba de ganhar um parceiro."],
+	])
+	caramelo = true
+
+
+func _gato() -> void:
+	Jogo.som("miado", -4.0)
+	await _falar([
+		["Detetive", "O gato da Zaíra. Toda noite ele se senta aqui e olha para a porta."],
+		["Detetive", "Alguém precisava contar para ele. Eu nunca tive coragem."],
+	])
+
+
+func _no_bar() -> void:
+	if ouviu_bar:
+		await _falar([["Seu Nestor", "Achou o homem do telefone? Se achar, manda ele vir aqui pagar uma rodada!"]])
+		return
+	await _falar([
+		["Seu Nestor", "Detetive! Puxa uma cadeira! A gente está falando justamente de telefone."],
+		["Beto", "Ligou um sujeito da \"Previdência\" para a minha mãe. Ela desligou na cara dele. Eu que ensinei."],
+		["Detetive", "Ensinou o quê?"],
+		["Beto", "Desliga e liga você, no número oficial. Nunca no número que ele der."],
+		["Ivone", "Ih, eu dou meu CPF em tudo que é lugar. Farmácia, loja, sorteio..."],
+		["Detetive", "Pergunte antes para que serve. Se não souberem responder, guarde o número com a senhora."],
+		["Seu Nestor", "Eu só dou o meu para o garçom. É fiado!"],
+	])
+	ouviu_bar = true
 
 
 func _tiao() -> void:

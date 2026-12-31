@@ -1,0 +1,3 @@
+Cachorros e gatos: Ultimate Animated Animals, de Quaternius (quaternius.com).
+Licenca CC0 1.0, dominio publico. Recoloridos; os gatos foram esculpidos a partir do cachorro.
+Refeitos por tools/preparar_bichos.py.

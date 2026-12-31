@@ -154,6 +154,14 @@ GENTE = {
     "lourdes": {"corpo": "Business_Female_02", "tex": tex_lourdes, "anima": "f"},
     "celia": {"corpo": "Business_Female_03"},
     "pedestre_a": {"corpo": "Female_Adult_09"},
+    # figurantes: textura menor e corpo mais leve
+    "nestor": {"corpo": "Male_Adult_14", "leve": True},
+    "beto": {"corpo": "Male_Adult_06", "leve": True},
+    "ivone": {"corpo": "Female_Adult_15", "leve": True},
+    "carla": {"corpo": "Female_Adult_03", "leve": True},
+    "garcom": {"corpo": "Male_Adult_20", "leve": True},
+    "pedestre_c": {"corpo": "Male_Adult_17", "leve": True},
+    "pedestre_d": {"corpo": "Female_Adult_12", "leve": True},
 }
 ## nome: (arquivo da base, quadros, fps, ciclo?, arquivo do tronco para cima ou None)
 ANIMA = {
@@ -169,6 +177,9 @@ ANIMA = {
         "pensar": ("m_sit_chair_gestic_thoughtful", (60, 260), 12, True, None),
         "celular": ("m_sit_chair_breathe_01", (1, 180), 12, True, "m_cell_phone_textmessage"),
         "sentado_fala": ("m_sit_chair_breathe_01", (1, 330), 12, True, "m_gestic_talk_neutral_02"),
+        "papo": ("m_sit_chair_breathe_01", (1, 240), 10, True, "m_gestic_talk_relaxed_01"),
+        "rindo": ("m_sit_chair_breathe_01", (1, 200), 12, True, "m_gestic_laugh_low"),
+        "bebendo": ("m_sit_chair_breathe_01", (1, 200), 12, True, "m_drink_drinking"),
     },
     "f": {
         "parado": ("f_idle_breathe_01", None, 15, True, None),
@@ -176,6 +187,9 @@ ANIMA = {
         "falar": ("f_gestic_talk_neutral_01", (1, 420), 12, True, None),
         "sentado": ("f_sit_chair_breathe_01", (1, 240), 12, True, None),
         "sentado_fala": ("f_sit_chair_breathe_01", (1, 330), 12, True, "f_gestic_talk_sad_01"),
+        "papo": ("f_sit_chair_breathe_01", (1, 240), 10, True, "f_gestic_talk_relaxed_01"),
+        "rindo": ("f_sit_chair_breathe_01", (1, 200), 12, True, "f_gestic_laugh_low"),
+        "bebendo": ("f_sit_chair_breathe_01", (1, 200), 12, True, "f_drink_drinking"),
     },
 }
 
@@ -285,6 +299,12 @@ def montar(nome):
         bpy.ops.object.modifier_move_up(modifier="dec")
     bpy.ops.object.modifier_apply(modifier="dec")
     malha.vertex_groups.remove(malha.vertex_groups["_alivia"])
+    if d.get("leve"):  # mais uma passada leve, no corpo todo
+        mod = malha.modifiers.new("dec2", "DECIMATE")
+        mod.ratio = 0.72
+        while malha.modifiers[0] != mod:
+            bpy.ops.object.modifier_move_up(modifier="dec2")
+        bpy.ops.object.modifier_apply(modifier="dec2")
     # transforma tudo em metros
     bpy.context.view_layer.update()
     mundo = malha.matrix_world.copy()
@@ -321,6 +341,8 @@ def montar(nome):
     bpy.ops.export_scene.gltf(filepath=str(SAIDA / f"{nome}.glb"), export_format="GLB", export_yup=True,
         export_animations=bool(d.get("anima")), export_animation_mode="ACTIONS", export_force_sampling=False, export_optimize_animation_size=True,
         export_materials="NONE", export_tangents=False, export_morph=False, export_influence_nb=4, export_def_bones=False)
+    if d.get("leve"):
+        atlas = atlas.resize((512, 512), Image.LANCZOS)
     atlas.save(SAIDA / f"{nome}.png")
     cfg = SAIDA / f"{nome}.png.import"  # comprimida com perda e com mipmaps: fica leve na web
     if not cfg.exists():
