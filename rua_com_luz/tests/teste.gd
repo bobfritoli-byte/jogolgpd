@@ -564,6 +564,13 @@ func perseguicao_3d() -> void:
 				p.rua.acompanhar(p.s)
 		ok(p.acabou, "perseguição 3D %d termina (%.0f s, %d letras, %d de %d fichas, %d batidas, %.0f m)" % [rodada + 1, p.t, p.lidas, p.pegas, p.caidas, p.batidas, p.s])
 		ok(p.s + 200.0 < Rua3D.TOTAL, "a rua 3D não acaba antes")
+		if rodada == 0:  # a poça espirra, segura a moto por um instante e só vale uma vez
+			p.rua.pocas = [{"s": p.s, "x": p.x, "rx": 1.0, "rz": 2.0}]
+			p._escorrega = 0.0
+			var antes := p.vel
+			p._passar_nas_pocas()
+			p._passar_nas_pocas()
+			ok(p._escorrega > 0.0 and is_equal_approx(p.vel, antes * 0.95), "a poça faz a moto escorregar uma vez")
 		if p.lidas == 7:
 			completas += 1
 		await aguardar(func(): return is_instance_valid(p._painel) and p._painel.is_inside_tree())

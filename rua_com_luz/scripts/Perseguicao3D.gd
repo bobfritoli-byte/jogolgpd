@@ -14,6 +14,7 @@ const TEMPO_LETRA := 2.0
 const SALTO := 0.75
 const ALTURA := 1.25
 const LIMITE := 4.2
+const RESMUNGOS_POCA := ["Lá se vai a meia seca.", "Sapato novo. Era novo.", "Bueiro entupido, claro.", "Agora sim, banho tomado."]
 const FAIXAS := [-3.1, 0.0, 3.1]
 const ARQ := "user://perseguicao3d.cfg"
 
@@ -66,6 +67,10 @@ var _sacos := {}
 var _fala_t := 0.0
 var _quieto := 0.0
 var _punho := false
+var _escorrega := 0.0
+var _fumacas: Array = []
+var _espirros: Array = []
+var _acelerando := 0.0
 var _v_inclina := 0.0
 
 
@@ -133,6 +138,10 @@ func _montar() -> void:
 		f.light_specular = 0.2
 		f.light_color = Color(1.0, 0.93, 0.76)
 		m["corpo"].add_child(f)
+	_fumacas = [Veiculos3D.fumaca(_det["no"], Vector3(-0.27, 0.36, 0.15)), Veiculos3D.fumaca(_det["no"], Vector3(0.27, 0.36, 0.15))]
+	Veiculos3D.fumaca(_vaz["no"], Vector3(0.3, 0.45, 0.15))
+	for i in 3:
+		_espirros.append(Veiculos3D.espirro(_mundo))
 	_apoio = OmniLight3D.new()  # luz fraca da câmera, para as motos não sumirem
 	_apoio.omni_range = 13.0
 	_apoio.light_energy = 1.0
@@ -303,7 +312,9 @@ func passo(dt: float, lado: float, acelera: float) -> void:
 	dist = maxf(DIST_MIN, dist + (base - vel) * dt)
 	# numa curva a moto escapa um pouco para fora
 	var curva := (rua.rumo(s + 2.0) - rua.rumo(s - 2.0)) / 4.0
-	vx = lerpf(vx, lado * 6.4 - curva * vel * 7.0, 1.0 - exp(-7.0 * dt))
+	vx = lerpf(vx, lado * 6.4 - curva * vel * 7.0, 1.0 - exp(-(2.0 if _escorrega > 0.0 else 7.0) * dt))
+	_escorrega -= dt
+	_acelerando = acelera
 	x = clampf(x + vx * dt, -LIMITE, LIMITE)
 	invencivel -= dt
 	if salto >= 0.0:
@@ -314,6 +325,7 @@ func passo(dt: float, lado: float, acelera: float) -> void:
 	_vazador(dt)
 	_mover_obstaculos(dt)
 	_mover_fichas(dt)
+	_passar_nas_pocas()
 	_ler_placa(dt)
 	_fala_t -= dt
 	_quieto -= dt
@@ -430,6 +442,34 @@ func _mover_fichas(dt: float) -> void:
 	fichas = fichas.filter(func(f): return not f.has("fim"))
 
 
+## Cada um espirra água uma vez por poça; o detetive ainda perde aderência.
+func _passar_nas_pocas() -> void:
+	for p in rua.pocas:
+		if not p.has("det") and absf(p["s"] - s) < p["rz"] and absf(p["x"] - x) < p["rx"] and altura() < 0.2:
+			p["det"] = true
+			_escorrega = 0.55
+			vel *= 0.95
+			_espirrar(s, x, vel)
+			Jogo.som("passo_molhado", 2.0)
+			resmungar("poca", 0.45)
+		if not p.has("vaz") and absf(p["s"] - s - dist) < p["rz"] and absf(p["x"] - v_x) < p["rx"]:
+			p["vaz"] = true
+			_espirrar(s + dist, v_x, vel)
+
+
+func _espirrar(onde_s: float, onde_x: float, v: float) -> void:
+	var e: CPUParticles3D = _espirros.pop_front()
+	_espirros.append(e)
+	var frente := -rua.quadro(onde_s).basis.z
+	e.position = rua.ponto(onde_s, onde_x, 0.1)
+	# parte da velocidade da moto vai junto, senão a água fica para trás da câmera
+	e.direction = (Vector3.UP * 3.0 + frente * v * 0.8).normalized()
+	e.spread = 14.0
+	e.initial_velocity_min = v * 0.72
+	e.initial_velocity_max = v * 1.05
+	e.restart()
+
+
 func lendo() -> bool:
 	return correndo and lidas < placa.length() and dist < DIST_LER and absf(x - v_x) < 1.25 and invencivel <= 0.0
 
@@ -456,12 +496,12 @@ func resmungar(motivo: String, chance := 1.0, urgente := false) -> void:
 	if not urgente and (_quieto > 0.0 or randf() > chance):
 		return
 	if not _sacos.has(motivo) or _sacos[motivo].is_empty():
-		_sacos[motivo] = Perseguicao.RESMUNGOS[motivo].duplicate()
+		_sacos[motivo] = (RESMUNGOS_POCA if motivo == "poca" else Perseguicao.RESMUNGOS[motivo]).duplicate()
 		_sacos[motivo].shuffle()
 	fala = _sacos[motivo].pop_back()
 	_fala_t = 1.6 + fala.length() * 0.045
 	_quieto = _fala_t + 2.5
-	_punho = motivo in ["batida", "ficha", "longe", "tempo"]
+	_punho = motivo in ["batida", "ficha", "longe", "tempo", "poca"]
 	Jogo.som("tecla", -4.0)
 
 
@@ -492,6 +532,9 @@ func _posicionar(delta: float) -> void:
 	_camera.look_at_from_position(olho + trem, rua.ponto(s + 9.0, _cam_x * 0.8 + x * 0.12, 0.75), Vector3.UP)
 	_camera.rotate_object_local(Vector3.FORWARD, vx * 0.008)
 	_camera.fov = lerpf(_camera.fov, 62.0 + clampf(vel - 12.0, 0.0, 20.0) * 0.9, 1.0 - exp(-4.0 * delta))
+	rua.horizonte(_camera.unproject_position(_camera.global_position + (rua.ponto(s + 40.0) - rua.ponto(s)).normalized() * 100.0).y / 360.0)
+	for f in _fumacas:  # mais fumaça ao acelerar
+		f.color.a = lerpf(f.color.a, 1.0 if _acelerando > 0.0 or not correndo else 0.45, 1.0 - exp(-5.0 * delta))
 	_apoio.position = rua.ponto(s + 1.0, _cam_x, 4.2)
 	_motor.pitch_scale = clampf(0.55 + vel / 26.0, 0.5, 1.8)
 	for a in _avisos:

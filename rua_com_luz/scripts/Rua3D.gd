@@ -20,6 +20,8 @@ var _luzes: Array = []           # [OmniLight3D, s]
 var _tex := {}
 var _mat := {}
 var _malha := {}
+var pocas: Array = []             # {s, x, rx, rz}: a perseguição usa para espirrar
+var _agua: ShaderMaterial
 
 
 func _init() -> void:
@@ -63,6 +65,7 @@ func acompanhar(s: float) -> void:
 		if (k + 1) * QUARTEIRAO < s - 20.0:
 			_quarteiroes[k].queue_free()
 			_quarteiroes.erase(k)
+	pocas = pocas.filter(func(p): return p["s"] > s - 10.0)
 	_luzes = _luzes.filter(func(l): return is_instance_valid(l[0]) and not l[0].is_queued_for_deletion())
 	for l in _luzes:
 		l[0].visible = l[1] > s - 12.0 and l[1] < s + 62.0
@@ -280,6 +283,9 @@ func _montar(k: int) -> Node3D:
 		var t := quadro(ini + rng.randf() * QUARTEIRAO, [-1.0, 1.0][i % 2] * rng.randf_range(34.0, 62.0))
 		var torre := caixa(no, Vector3(13, 48, 13), t.origin + Vector3(0, h - 26.0, 0), _piso("torre"))
 		torre.rotation.y = rng.randf() * TAU
+	if k > 0:
+		for i in 3:
+			_poca(no, ini + 8.0 + i * 25.0 + rng.randf_range(0.0, 14.0), rng.randf_range(-3.4, 3.4), rng)
 	return no
 
 
@@ -298,6 +304,56 @@ func _transversal(no: Node3D, s: float, lado: float, rng: RandomNumberGenerator)
 		x += _largura(p) / 2.0 + 0.15
 	var luz := ponto(s - 5.0, lado * 10.0, 4.5)
 	_luz(no, s, luz, Color(1.0, 0.78, 0.5), 11.0, 1.6)
+
+
+## Poça que espelha a rua. Olhando por cima da água, o que se vê nela é a cena
+## virada em torno do horizonte: basta ler a tela do outro lado dessa linha.
+func _poca(no: Node3D, s: float, x: float, rng: RandomNumberGenerator) -> void:
+	if _agua == null:
+		var sh := Shader.new()
+		sh.code = """
+shader_type spatial;
+render_mode unshaded, cull_disabled, shadows_disabled;
+uniform sampler2D tela : hint_screen_texture, repeat_disable, filter_linear;
+uniform float horizonte = 0.4;
+varying vec3 chao;
+float sorte(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+float ruido(vec2 p) {
+	vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
+	return mix(mix(sorte(i), sorte(i + vec2(1, 0)), f.x), mix(sorte(i + vec2(0, 1)), sorte(i + vec2(1, 1)), f.x), f.y);
+}
+void vertex() { chao = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
+void fragment() {
+	vec2 p = UV * 2.0 - 1.0;
+	float borda = length(p) + (ruido(chao.xz * 1.6) - 0.5) * 0.55;
+	// pingos: anéis que abrem e somem, um por quadradinho
+	vec2 cel = floor(chao.xz * 2.2); vec2 loc = fract(chao.xz * 2.2) - 0.5;
+	float fase = fract(TIME * 1.3 + sorte(cel));
+	float d = length(loc - (vec2(sorte(cel + 3.0), sorte(cel + 7.0)) - 0.5) * 0.4);
+	float anel = smoothstep(0.07, 0.0, abs(d - fase * 0.42)) * (1.0 - fase);
+	vec2 uv = vec2(SCREEN_UV.x + anel * 0.012, horizonte - (SCREEN_UV.y - horizonte) * 0.62 + anel * 0.02);
+	uv.x += (ruido(chao.xz * 5.0 + TIME * 0.7) - 0.5) * 0.008;
+	vec3 reflexo = texture(tela, clamp(uv, vec2(0.002), vec2(0.998))).rgb;
+	// beirada clara, como a película de água pegando a luz dos postes
+	float beira = smoothstep(0.62, 0.76, borda) * smoothstep(0.9, 0.78, borda);
+	ALBEDO = reflexo * 1.35 + vec3(0.03, 0.04, 0.085) + anel * vec3(0.16, 0.19, 0.25) + beira * vec3(0.10, 0.12, 0.17);
+	ALPHA = smoothstep(0.86, 0.7, borda) * 0.92;
+}
+"""
+		_agua = ShaderMaterial.new()
+		_agua.shader = sh
+		_agua.render_priority = -1  # por baixo dos brilhos
+	var tam := Vector2(rng.randi_range(5, 8) * 0.5, rng.randi_range(8, 13) * 0.5)
+	var t := quadro(s, x, 0.025)
+	var q := placa(no, tam, Vector3.ZERO, _agua)
+	q.transform = Transform3D(t.basis * Basis(Vector3.RIGHT, -PI / 2.0), t.origin)
+	pocas.append({"s": s, "x": x, "rx": tam.x * 0.4, "rz": tam.y * 0.4})
+
+
+## Diz à água em que altura da tela está o horizonte (0 a 1, de cima para baixo).
+func horizonte(y: float) -> void:
+	if _agua:
+		_agua.set_shader_parameter("horizonte", y)
 
 
 func _largura(p: Array) -> float:
