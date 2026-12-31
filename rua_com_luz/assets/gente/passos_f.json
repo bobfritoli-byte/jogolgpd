@@ -1,0 +1,29 @@
+{
+ "parado": {
+  "dur": 2.667,
+  "metros": 0.0,
+  "ciclo": true
+ },
+ "andar": {
+  "dur": 1.2,
+  "metros": 1.457,
+  "ciclo": true,
+  "esq": 0.222,
+  "dir": 0.722
+ },
+ "falar": {
+  "dur": 13.967,
+  "metros": 0.0,
+  "ciclo": true
+ },
+ "sentado": {
+  "dur": 7.967,
+  "metros": 0.0,
+  "ciclo": true
+ },
+ "sentado_fala": {
+  "dur": 10.967,
+  "metros": 0.0,
+  "ciclo": true
+ }
+}

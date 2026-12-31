@@ -7,8 +7,8 @@ extends Node
 const ARQ := "user://historia.cfg"
 const RAIO := 0.32
 const ALCANCE := 1.75
-const ANDAR := 1.9
-const CORRER := 4.0
+const ANDAR := 1.65
+const CORRER := 3.75
 
 signal chegou(lugar: String)
 
@@ -47,6 +47,9 @@ var _manche := Vector2.ZERO
 var _passeio: Array = []          # pedestres: {no, pasta, x, s, de, ate, dir}
 var _capuz := {}
 var _brilhos := {}
+var _foco: Boneco3D               # com quem ele está conversando
+var _quem_fala := ""
+var _soltos: Array = []           # bola e latinha: {no, raio, v}
 var _ocupado := false
 var _andando_so := false          # indo sozinho até alguém
 
@@ -111,7 +114,7 @@ func _montar() -> void:
 	_corpo = Node3D.new()
 	_mundo.add_child(_corpo)
 	boneco = Boneco3D.criar("detetive")
-	boneco.pisou.connect(func(): Jogo.som("passo_molhado" if lugar == "rua" else "passo", -15.0 if _ritmo > 2.5 else -18.0))
+	boneco.pisou.connect(func(): Jogo.passo(_piso(pos), 1.0 if _ritmo > 2.5 else -2.5))
 	_corpo.add_child(boneco)
 	rua.sombra(_corpo, 1.1)
 	_camera = Camera3D.new()
@@ -143,9 +146,26 @@ func _montar() -> void:
 	hud.add_child(sair)
 
 
+## Em que se pisa: muda o som do passo.
+func _piso(p: Vector3) -> String:
+	if lugar == "casa":
+		return "madeira"
+	if lugar == "agencia":
+		return "piso"
+	for q in rua.pocas:
+		if absf(-p.z - q["s"]) < q["rz"] and absf(p.x - q["x"]) < q["rx"]:
+			return "poca"
+	return "calcada" if absf(p.x) > Rua3D.MEIA_PISTA else "asfalto"
+
+
 func _boneco(pai: Node3D, quem: String) -> Boneco3D:
 	var b := Boneco3D.criar(quem)
 	pai.add_child(b)
+	# os passos dos outros também se ouvem, mais baixos conforme a distância
+	b.pisou.connect(func():
+		var d := b.global_position.distance_to(pos)
+		if lugar == "rua" and d < 14.0:
+			Jogo.passo(_piso(b.global_position), -8.0 - d * 1.5))
 	return b
 
 
@@ -157,6 +177,18 @@ func _enfeitar_rua() -> void:
 	banco.rotation.y = -PI / 2.0
 	_barreiras["rua"].append(Rect2(6.7, -108.1, 0.9, 2.2))
 	rua.figura(rua, rua.lisa("historia/lixeira"), Vector3(5.4, 0.16, -114.0), true)
+	for o in [[true, 0.12, Vector3(-3.0, 0.12, -92.5)], [false, 0.05, Vector3(4.9, 0.21, -111.8)]]:
+		var no := Node3D.new()
+		no.position = o[2]
+		rua.add_child(no)
+		if o[0]:
+			rua.bola(no, 0.12, Vector3.ZERO, rua.cor(Color(0.93, 0.93, 0.9), 0.8))
+			for g in 6:  # gomos pretos
+				rua.bola(no, 0.05, Vector3([1, -1, 0, 0, 0, 0][g], [0, 0, 1, -1, 0, 0][g], [0, 0, 0, 0, 1, -1][g]) * 0.078, rua.cor(Color(0.08, 0.08, 0.1), 1.0))
+		else:
+			rua.cilindro(no, 0.045, 0.13, Vector3.ZERO, rua.cor(Color(0.85, 0.15, 0.15), 0.9), Vector3(0, 0, PI / 2.0))
+			rua.cilindro(no, 0.04, 0.134, Vector3.ZERO, rua.cor(Color(0.8, 0.82, 0.86), 0.9), Vector3(0, 0, PI / 2.0))
+		_soltos.append({"no": no, "raio": o[1], "bola": o[0], "v": Vector3.ZERO})
 	for p in [["pedestre_a", -6.7, 100.0, 86.0, 120.0, 1.0], ["pedestre_b", 6.2, 142.0, 112.0, 151.0, -1.0]]:
 		var no := Node3D.new()
 		rua.add_child(no)
@@ -291,12 +323,13 @@ func _colocar(novo: String, onde: Vector3, olha: Vector3) -> void:
 	_chuva.visible = novo == "rua"
 	_amb.fog_enabled = novo == "rua"
 	_amb.background_color = Color(0.045, 0.045, 0.11) if novo == "rua" else Color(0.03, 0.025, 0.04)
-	Jogo.ambiente(-6.0 if novo == "rua" else -20.0)
+	Jogo.ambiente(-11.0 if novo == "rua" else -24.0)
 	_ritmo = 0.0
 	_corpo.position = Vector3(pos.x, _altura(), pos.z)
 	boneco.encarar(olhando)
 	boneco.mover(0.0, 0.0)
-	boneco.tingir(Color(1.0, 1.0, 1.1) if novo == "rua" else (Color(1.0, 0.93, 0.84) if novo == "casa" else Color(0.96, 0.98, 1.0)))
+	boneco.ambiente(novo)
+	boneco.iluminar(_fontes(), 0.0)
 	_camera_para(1.0)
 
 
@@ -323,8 +356,9 @@ func refazer_pontos() -> void:
 			b.position = p["pos"]
 			b.sentado = p.get("sentado", false)
 			b.encarar(p.get("vira", Vector3(0, 0, 1)))
-			b.tingir(Color(1.0, 1.0, 1.1) if lugar == "rua" else (Color(1.0, 0.93, 0.84) if lugar == "casa" else Color(0.96, 0.98, 1.0)))
+			b.ambiente(lugar)
 			b.mover(0.0, 0.0)
+			b.iluminar(_fontes(), 0.0)
 			p["no"] = b
 			_gente[p["id"]] = b
 		elif p.has("img"):
@@ -359,7 +393,9 @@ func agir() -> void:
 	dir.y = 0.0
 	if dir.length() > 0.05:
 		olhando = dir.normalized()
+	_foco = _gente.get(p["id"])
 	await p["acao"].call()
+	_foco = null
 	if is_inside_tree() and lugar != "" and not _ocupado:
 		_ao_chegar()
 		_salvar()
@@ -396,10 +432,11 @@ func examinar(id: String) -> void:
 		Jogo.bloquear()
 		_ocupado = true
 		var alto: float = pontos.filter(func(p): return p["id"] == id)[0]["pos"].y
-		var gesto := "abaixado" if alto < 0.5 else "alcance"  # no chão agacha, na mesa estende a mão
-		await create_tween().tween_property(boneco, gesto, 1.0, 0.4).set_trans(Tween.TRANS_SINE).finished
-		await get_tree().create_timer(0.35).timeout
-		create_tween().tween_property(boneco, gesto, 0.0, 0.45).set_trans(Tween.TRANS_SINE)
+		# no chão ele se agacha; na mesa, estende a mão
+		if alto < 0.5:
+			await boneco.gesto("agachar", 2.3, 0.04, 0.9)
+		else:
+			await boneco.gesto("pegar", 2.4, 0.12, 0.5)
 		_ocupado = false
 		Jogo.liberar()
 	var doc := Documento.new()
@@ -407,7 +444,17 @@ func examinar(id: String) -> void:
 	doc.abrir(Fase1.PAPEIS[id], ja)
 	await doc.fechado
 	if not ja:
+		_recompor()
 		achou(id, Fase1.PAPEIS[id]["nota"][0], Fase1.PAPEIS[id]["nota"][1])
+
+
+## Levanta ou recolhe a mão, sem prender quem já quer sair andando.
+func _recompor() -> void:
+	if boneco._gesto == "agachar":
+		_ocupado = true
+		await boneco.gesto("levantar", 2.2, 0.1, 0.72)
+		_ocupado = false
+	boneco.soltar()
 
 
 func achou(id: String, titulo: String, texto: String) -> void:
@@ -565,29 +612,65 @@ func _altura() -> float:
 	return 0.16 if lugar == "rua" and absf(pos.x) > Rua3D.MEIA_PISTA else 0.0
 
 
+func _fontes() -> Array:
+	return rua.fontes if lugar == "rua" else _dentro.luzes_da_sala.get(lugar, [])
+
+
+## A bola e a latinha saem rolando quando alguém encosta nelas.
+func _rolar(dt: float) -> void:
+	for o in _soltos:
+		var no: Node3D = o["no"]
+		var falta := no.position - pos
+		falta.y = 0.0
+		if falta.length() < 0.36 + o["raio"] and _ritmo > 0.3:
+			var chute := _ritmo * (1.9 if o["bola"] else 1.5) + 0.8
+			o["v"] = (falta.normalized() * 0.45 + olhando * 0.55).normalized() * chute
+			if chute > 2.0:
+				Jogo.som("chute" if o["bola"] else "lata", -3.0)
+		var v: Vector3 = o["v"]
+		if v.length() < 0.05:
+			continue
+		var quer := no.position + v * dt
+		var livre := _desviar(Vector3(quer.x, 0, quer.z))
+		if absf(livre.x - quer.x) > 0.001:
+			v.x *= -0.55
+		if absf(livre.z - quer.z) > 0.001:
+			v.z *= -0.55
+		var chao := 0.16 if absf(livre.x) > Rua3D.MEIA_PISTA else 0.0
+		no.position = Vector3(livre.x, move_toward(no.position.y, chao + o["raio"], 1.6 * dt), livre.z)
+		no.rotate(Vector3.UP.cross(v).normalized(), v.length() * dt / o["raio"])
+		o["v"] = v.move_toward(Vector3.ZERO, (1.1 if o["bola"] else 2.0) * dt)
+
+
 func _mover_gente(dt: float) -> void:
 	var quem: String = Jogo.dialogo._nome.text if Jogo.dialogo.visible else ""
-	boneco.falando = quem == "Detetive"
+	boneco.falando = quem == "Detetive" and Jogo.dialogo._digitando
+	boneco.alvo_olhar = _foco.global_position + Vector3(0, 1.15 if _foco.sentado else 1.6, 0) if is_instance_valid(_foco) else Vector3.INF
+	var luzes := _fontes()
+	boneco.iluminar(luzes, dt)
 	var cara := pos + Vector3(0, 1.6 + _altura(), 0)
 	for id in _gente:  # quem está perto acompanha o detetive com os olhos
 		var b: Boneco3D = _gente[id]
 		b.alvo_olhar = cara if b.global_position.distance_to(pos) < 5.0 else Vector3.INF
-		b.falando = quem != "" and quem != "Detetive" and quem != "Narrador"
-		b.mover(dt, 0.0)
+		b.falando = b == _foco and quem != "" and quem != "Detetive" and quem != "Narrador" and Jogo.dialogo._digitando
+		b.mover_de_longe(dt, 0.0, Vector3.ZERO, b.global_position.distance_to(pos))
 	if lugar != "rua":
 		return
+	_rolar(dt)
 	for p in _passeio:
 		var perto := Vector2(p["x"] - pos.x, -p["s"] - pos.z).length() < 1.5
 		if not perto:
-			p["s"] += p["dir"] * 1.35 * dt
+			p["s"] += p["dir"] * 1.3 * dt
 			if p["s"] > p["ate"] or p["s"] < p["de"]:
 				p["dir"] *= -1.0
 		p["no"].position = Vector3(p["x"], 0.16, -p["s"])
 		p["fig"].alvo_olhar = cara if perto else Vector3.INF
-		p["fig"].mover(dt, 0.0 if perto else 1.35, Vector3(0, 0, -p["dir"]))
+		p["fig"].mover_de_longe(dt, 0.0 if perto else 1.3, Vector3(0, 0, -p["dir"]), absf(-p["s"] - pos.z))
+		p["fig"].iluminar(luzes, dt)
 	if _capuz.is_empty():
 		return
 	var c := _capuz
+	c["fig"].iluminar(luzes, dt)
 	var falta: Vector3 = pos - (c["no"] as Node3D).position
 	falta.y = 0.0
 	if not c["foge"]:
@@ -608,6 +691,12 @@ func _mover_gente(dt: float) -> void:
 func _camera_para(k: float) -> void:
 	var olho: Vector3
 	var alvo: Vector3
+	if is_instance_valid(_foco) and Jogo.dialogo.visible:
+		_camera_conversa()
+		return
+	if _quem_fala != "":  # acabou a conversa: volta sem atravessar o cenário
+		_quem_fala = ""
+		k = 1.0
 	if lugar == "rua":
 		var tras := Vector3(0, 0, 1).rotated(Vector3.UP, giro)
 		var dist := 3.8
@@ -623,6 +712,37 @@ func _camera_para(k: float) -> void:
 		alvo = Vector3(x, 1.1, minf(pos.z, 2.6) - 0.8)
 	_olho = _olho.lerp(olho, k)
 	_alvo = _alvo.lerp(alvo, k)
+	_camera.look_at_from_position(_olho, _alvo, Vector3.UP)
+
+
+## Conversa filmada: por cima do ombro quando o outro fala, de lado quando fala o
+## detetive. Corta de um para o outro, como no cinema.
+func _camera_conversa() -> void:
+	var quem: String = Jogo.dialogo._nome.text if Jogo.dialogo._nome.visible else "Narrador"
+	if quem == _quem_fala:
+		return
+	_quem_fala = quem
+	var det := pos + Vector3(0, _altura(), 0)
+	var npc := _foco.global_position
+	var rosto := npc + Vector3(0, 1.18 if _foco.sentado else 1.56, 0)
+	var linha := npc - det
+	linha.y = 0.0
+	linha = linha.normalized()
+	# lado aberto: para fora da parede
+	var lado := Vector3(-linha.z, 0, linha.x)
+	var aberto := Vector3(-signf(pos.x), 0, 0) if lugar == "rua" else Vector3(0, 0, 1)
+	if lado.dot(aberto) < 0.0:
+		lado = -lado
+	if quem in ["Detetive", "Narrador"]:
+		var cara := det + Vector3(0, 1.62, 0)
+		_olho = cara + lado * 1.35 + linha * 0.95 + Vector3(0, -0.02, 0)
+		_alvo = cara + linha * 0.12 + Vector3(0, -0.24, 0)
+	else:
+		var longe := Vector2(npc.x - det.x, npc.z - det.z).length()
+		_olho = det + linha * (longe - 1.45) + lado * 0.58 + Vector3(0, 1.5 if _foco.sentado else 1.62, 0)
+		_alvo = rosto + Vector3(0, -0.17, 0)
+	if lugar != "rua":
+		_olho.z = clampf(_olho.z, 0.4, 7.0)
 	_camera.look_at_from_position(_olho, _alvo, Vector3.UP)
 
 

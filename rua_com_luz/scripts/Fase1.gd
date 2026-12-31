@@ -150,6 +150,10 @@ func pontos(lugar: String) -> Array:
 				_papel("cartaz", Vector3(-5.24, 1.15, -120.2), "Ler o cartaz"),
 				_olhar(Vector3(4.35, 0.5, -87.0), "Olhar a moto", ["Minha moto. Molhada, velha e teimosa. Somos dois."]),
 				_olhar(Vector3(5.4, 0.3, -114.0), "Revirar a lixeira", ["Guarda-chuva quebrado, copo de café... e um extrato de alguém, inteirinho.", "Papel com dado pessoal se pica antes de jogar fora. Ninguém aprende."]),
+				{"id": "orelhao", "pos": Vector3(-5.2, 1.2, -104.5), "texto": "Usar o orelhão", "acao": _orelhao, "alto": 0.9, "raio": 1.3},
+				_olhar(Vector3(-6.0, 1.2, -139.0), "Ler as manchetes", ["\"PREVIDÊNCIA NEGA VAZAMENTO: 'está tudo sob controle'\".", "Negar é rápido. Avisar as pessoas é que demora."]),
+				_olhar(Vector3(5.45, 0.9, -119.6), "Olhar a caixa de correio", ["Uma carta de banco presa na abertura. Pela janelinha dá para ler nome, endereço e metade do CPF.", "Empurro para dentro. Curioso já tem demais nesta cidade."]),
+				_olhar(Vector3(5.35, 0.4, -97.0), "Olhar o hidrante", ["Vazamento zero. Podia dar aula na agência."]),
 				_olhar(h.rua.ponto(111.5, -7.0, 0.3), "Olhar o bar", ["Bar Noir. Fechado para reforma. Justo hoje."]),
 			]
 			if _largou and not pistas.has("cracha"):
@@ -243,10 +247,22 @@ func capuz_viu() -> void:
 	h.refazer_pontos()
 	h.hud.objetivo(objetivo())
 	Jogo.som("erro", -6.0)
+	h._foco = h._capuz.get("fig")
 	await _falar([
 		["Sujeito de capuz", "Opa... sujou!"],
 		["Detetive", "Ei! Você aí! ...Corre, corre. Quando eu tinha a sua idade, eu te pegava."],
 		["Detetive", "Espera. Ele deixou cair alguma coisa."],
+	])
+	h._foco = null
+
+
+func _orelhao() -> void:
+	Jogo.som("telefone", -4.0)
+	await _falar([
+		["Voz no telefone", "Parabéns! O senhor foi sorteado! Para receber o prêmio, confirme o seu CPF e a data de nascimento..."],
+		["Detetive", "Confirme a senhora o seu, que eu anoto."],
+		["Voz no telefone", "...tu, tu, tu, tu."],
+		["Detetive", "Quem ligou é que tem que provar quem é. Isso vale até para orelhão."],
 	])
 
 

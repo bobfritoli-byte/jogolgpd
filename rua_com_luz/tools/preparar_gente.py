@@ -1,0 +1,569 @@
+"""Prepara as pessoas do Modo História a partir da Microsoft Rocketbox (licença MIT).
+
+Uso: python3 tools/preparar_gente.py <pasta do clone microsoft/microsoft-rocketbox>
+Precisa de: pip install bpy numpy pillow   (testado com bpy 5.2)
+
+Para cada pessoa: junta as peças numa malha só, alivia os polígonos, reúne as
+texturas num atlas de 1024 px e grava assets/gente/<nome>.glb e <nome>.png. As
+animações ficam no primeiro homem e na primeira mulher; os outros reaproveitam,
+porque o esqueleto é o mesmo.
+"""
+import glob, json, math, pathlib, sys
+import bpy, numpy as np
+from PIL import Image, ImageDraw, ImageFilter
+from mathutils import Matrix, Vector, Quaternion
+
+RB = pathlib.Path(sys.argv[1]) / "Assets"
+SAIDA = pathlib.Path(__file__).resolve().parent.parent / "assets" / "gente"
+SAIDA.mkdir(exist_ok=True)
+SO = sys.argv[2:]
+ROSTO = ["Eye", "Lip", "Tongue", "Mouth", "Masseter", "Caninus", "Cheek", "Eyebrow", "Nose", "MJaw"]
+
+
+# ---------------------------------------------------------------- texturas
+
+def hsv(a):
+    r, g, b = a[..., 0], a[..., 1], a[..., 2]
+    mx, mn = a[..., :3].max(-1), a[..., :3].min(-1)
+    d = mx - mn + 1e-6
+    h = np.where(mx == r, (g - b) / d % 6, np.where(mx == g, (b - r) / d + 2, (r - g) / d + 4)) * 60
+    return h, d / (mx + 1e-6), mx
+
+
+def tinta(a, mascara, cor, ganho=1.0, base=0.0):
+    """Troca a cor onde a máscara manda, guardando as dobras do tecido."""
+    v = a[..., :3].max(-1, keepdims=True)
+    novo = np.clip((base + v * ganho) * np.array(cor), 0, 1)
+    m = np.clip(mascara, 0, 1)[..., None]
+    a[..., :3] = a[..., :3] * (1 - m) + novo * m
+    return a
+
+
+def grade(a):
+    n = a.shape[0]
+    y, x = np.mgrid[0:n, 0:a.shape[1]] / n
+    return x, y
+
+
+def macio(m, raio):
+    im = Image.fromarray((np.clip(m, 0, 1) * 255).astype("uint8")).filter(ImageFilter.GaussianBlur(raio))
+    return np.asarray(im) / 255.0
+
+
+def tex_detetive(p, a):
+    h, s, v = hsv(a)
+    if p == "body":
+        x, y = grade(a)
+        maos = (y > 0.835) & ((x < 0.225) | (x > 0.775))
+        gravata = (y > 0.872) & (x > 0.355) & (x < 0.645) & (v < 0.68)
+        azul = (h > 185) & (h < 235) & (s > 0.13) & (v > 0.3) & ~gravata
+        calca = (v <= 0.36) & ~gravata & ~azul & ~maos
+        casaco = ~(maos | gravata | azul | calca)
+        tinta(a, macio(casaco, 0.6), (0.165, 0.265, 0.275), 1.05)
+        tinta(a, macio(azul, 0.6), (0.20, 0.20, 0.24), 0.95)
+        tinta(a, gravata.astype(float), (0.33, 0.08, 0.10), 0.35, 0.55)
+        tinta(a, maos.astype(float), (0.16, 0.13, 0.13), 1.1)      # luvas
+        tinta(a, calca.astype(float), (0.9, 0.92, 1.1), 1.35, 0.05)
+        # vinco escuro na barra e na gola, para o casaco não ficar liso
+        a[..., :3] *= (0.86 + 0.14 * macio(casaco & (v > 0.7), 5))[..., None]
+    if p == "head":
+        x, y = grade(a)
+        fio = cabelo_branco(a)
+        topo = macio((y < 0.112) | ((y < 0.2) & ((x < 0.34) | (x > 0.67))), 6)
+        reps = int(np.ceil(a.shape[0] / fio.shape[0]))
+        cheio = np.tile(fio, (reps, reps, 1))[: a.shape[0], : a.shape[1]]
+        a[..., :3] = a[..., :3] * (1 - topo[..., None]) + cheio * topo[..., None]
+        lado = macio((s < 0.38) & (y < 0.44) & (y > 0.05) & ((x < 0.32) | (x > 0.68)), 2)[..., None]
+        a[..., :3] = np.clip(a[..., :3] * (1 - lado) + (a[..., :3].mean(-1, keepdims=True) * 1.12 + 0.1) * lado, 0, 1)
+    if p == "opacity":
+        cz = a[..., :3].mean(-1, keepdims=True)
+        a[..., :3] = np.clip(cz * 1.25 + 0.14, 0, 1)
+    return a
+
+
+def cabelo_branco(a):
+    """Um quadradinho de cabelo grisalho que se repete sem emenda."""
+    n = a.shape[0]
+    q = a[int(0.17 * n):int(0.30 * n), int(0.05 * n):int(0.24 * n), :3].mean(-1)
+    q = np.asarray(Image.fromarray((q * 255).astype("uint8")).resize((128, 128), Image.LANCZOS)) / 255.0
+    q = np.clip((q - q.mean()) * 1.5 + 0.66, 0.2, 1)
+    q = np.concatenate([np.concatenate([q, q[:, ::-1]], 1), np.concatenate([q[::-1], q[::-1, ::-1]], 1)], 0)
+    return np.stack([q * 0.97, q * 0.985, q], -1)
+
+
+def tex_lourdes(p, a):
+    if p not in ("opacity", "head"):
+        return a
+    cz = np.clip(a[..., :3].mean(-1, keepdims=True) * 1.1 + 0.12, 0, 1) * np.array([0.90, 0.95, 1.0])
+    if p == "opacity":
+        a[..., :3] = cz
+        return a
+    n = a.shape[0]
+    x, y = grade(a)
+    pele = Image.new("L", (n, n), 0)
+    pts = [(.42, .145), (.5, .13), (.6, .15), (.65, .22), (.69, .31), (.79, .31), (.80, .5), (1, .5), (1, .72), (.6, .72), (.44, .80), (.33, .72), (0, .62), (0, .5), (.18, .5), (.21, .31), (.27, .29), (.32, .2)]
+    ImageDraw.Draw(pele).polygon([(u * n, w * n) for u, w in pts], fill=255)
+    fora = ((x < 0.13) & (y > 0.6)) | ((x < 0.2) & (y > 0.77)) | ((x < 0.34) & (y > 0.85))
+    cabelo = macio((np.asarray(pele) < 128) & ~fora, 2)[..., None]
+    # rugas: o relevo fino da pele do senhor, que usa o mesmo desenho de rosto
+    f = glob.glob(str(RB / "Avatars/Adults/Male_Adult_03/Textures/m004_head_color.tga"))[0]
+    velho = np.asarray(Image.open(f).convert("L").resize((n, n), Image.LANCZOS)) / 255.0
+    ruga = velho - macio(velho, n / 60)
+    olho = np.minimum(((x - 0.432) / 0.036) ** 2 + ((y - 0.28) / 0.02) ** 2, ((x - 0.568) / 0.036) ** 2 + ((y - 0.28) / 0.02) ** 2) < 1
+    boca = ((x - 0.5) / 0.06) ** 2 + ((y - 0.405) / 0.03) ** 2 < 1
+    onde = macio((((x - 0.5) / 0.19) ** 2 + ((y - 0.32) / 0.2) ** 2 < 1) & ~olho & ~boca, 5)
+    a[..., :3] = np.clip(a[..., :3] + (ruga * 1.5 * onde)[..., None], 0, 1)
+    m = macio(boca, 3)[..., None] * 0.55
+    a[..., :3] = a[..., :3] * (1 - m) + np.array([0.70, 0.50, 0.45]) * a[..., :3].max(-1, keepdims=True) * 1.15 * m
+    a[..., :3] = a[..., :3] * (1 - cabelo) + cz * cabelo
+    return a
+
+
+def tex_capuz(p, a):
+    h, s, v = hsv(a)
+    if p == "head":
+        a[..., :3] = np.clip(a[..., :3].mean(-1, keepdims=True) * 0.22, 0, 1) * np.array([0.9, 0.85, 1.0])
+        return a
+    x, y = grade(a)
+    maos = (y > 0.83) & ((x < 0.23) | (x > 0.77))
+    tinta(a, np.clip((v - 0.16) / 0.12, 0, 1) * ~maos, (0.27, 0.25, 0.32), 0.95)
+    return tinta(a, maos.astype(float), (0.14, 0.13, 0.16), 1.0)
+
+
+GENTE = {
+    "detetive": {"corpo": "Medical_Male_03", "cabeca": "Male_Adult_03", "tex": tex_detetive, "sem": ["stetoskop"], "cachecol": True, "anima": "m"},
+    "tiao": {"corpo": "Male_Adult_12"},
+    "capuz": {"corpo": "Male_Adult_18", "tex": tex_capuz},
+    "pedestre_b": {"corpo": "Male_Adult_07"},
+    "lourdes": {"corpo": "Business_Female_02", "tex": tex_lourdes, "anima": "f"},
+    "celia": {"corpo": "Business_Female_03"},
+    "pedestre_a": {"corpo": "Female_Adult_09"},
+}
+## nome: (arquivo da base, quadros, fps, ciclo?, arquivo do tronco para cima ou None)
+ANIMA = {
+    "m": {
+        "parado": ("m_idle_breathe_01", None, 15, True, None),
+        "olhar": ("m_idle_look_around_01", None, 15, False, None),
+        "andar": ("m_walk_fast_01", None, 30, True, None),
+        "correr": ("m_run_neutral_01", None, 30, True, None),
+        "agachar": ("m_crouch_in", (1, 118), 15, False, None),
+        "levantar": ("m_crouch_out", (6, 100), 15, False, None),
+        "pegar": ("m_documents_take", None, 15, False, None),
+        "falar": ("m_gestic_talk_neutral_01", (1, 420), 12, True, None),
+        "celular": ("m_sit_chair_breathe_01", (1, 180), 12, True, "m_cell_phone_textmessage"),
+        "sentado_fala": ("m_sit_chair_breathe_01", (1, 330), 12, True, "m_gestic_talk_neutral_02"),
+    },
+    "f": {
+        "parado": ("f_idle_breathe_01", None, 15, True, None),
+        "andar": ("f_walk_neutral_01", None, 30, True, None),
+        "falar": ("f_gestic_talk_neutral_01", (1, 420), 12, True, None),
+        "sentado": ("f_sit_chair_breathe_01", (1, 240), 12, True, None),
+        "sentado_fala": ("f_sit_chair_breathe_01", (1, 330), 12, True, "f_gestic_talk_sad_01"),
+    },
+}
+
+
+def importar(arq):
+    antes = set(bpy.data.objects)
+    bpy.ops.import_scene.fbx(filepath=str(arq))
+    return [o for o in bpy.data.objects if o not in antes]
+
+
+def avatar(nome):
+    pasta = glob.glob(str(RB / f"Avatars/*/{nome}"))[0]
+    obs = importar(f"{pasta}/Export/{nome}.fbx")
+    arm = [o for o in obs if o.type == "ARMATURE"][0]
+    malha = [o for o in obs if o.type == "MESH"][0]
+    return pasta, arm, malha
+
+
+def so_materiais(malha, quais, manter):
+    """Apaga as faces dos materiais citados (ou guarda só elas)."""
+    ids = {i for i, m in enumerate(malha.data.materials) if any(q in m.name for q in quais)}
+    import bmesh
+    bm = bmesh.new()
+    bm.from_mesh(malha.data)
+    bmesh.ops.delete(bm, geom=[f for f in bm.faces if (f.material_index in ids) != manter], context="FACES")
+    bm.to_mesh(malha.data)
+    bm.free()
+
+
+def carregar(pasta, material, tam):
+    fs = glob.glob(f"{pasta}/Textures/{material}_color.tga") + glob.glob(f"{pasta}/Textures/{material}_opacity_color.tga")
+    im = Image.open(fs[0]).convert("RGBA")
+    if "opacity" not in fs[0]:
+        im.putalpha(255)
+    else:  # espalha a cor pela parte vazia, para não aparecer beirada escura
+        a = np.asarray(im).astype(float)
+        cor = a[a[..., 3] > 128][:, :3].mean(0) if (a[..., 3] > 128).any() else np.zeros(3)
+        a[a[..., 3] < 20, :3] = cor
+        im = Image.fromarray(a.astype("uint8"))
+    return im.resize(tam, Image.LANCZOS)
+
+
+CAIXAS = {"body": (0, 0, 512, 512), "head": (512, 0, 512, 512), "opacity": (0, 512, 512, 512), "glasses": (512, 512, 256, 128), "cabelo": (512, 768, 256, 256), "extra": (768, 512, 256, 256)}
+
+
+def montar(nome):
+    d = GENTE[nome]
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    pasta, arm, malha = avatar(d["corpo"])
+    fontes = {m.name: pasta for m in malha.data.materials}
+    if d.get("sem"):
+        so_materiais(malha, d["sem"], False)
+    if d.get("cabeca"):
+        so_materiais(malha, ["_head", "_opacity"], False)
+        pasta2, arm2, malha2 = avatar(d["cabeca"])
+        so_materiais(malha2, ["_body"], False)
+        fontes.update({m.name: pasta2 for m in malha2.data.materials})
+        bpy.ops.object.select_all(action="DESELECT")
+        malha2.select_set(True)
+        malha.select_set(True)
+        bpy.context.view_layer.objects.active = malha
+        bpy.ops.object.join()
+        bpy.data.objects.remove(arm2)
+    if nome == "detetive":
+        vestir_detetive(malha)
+    me = malha.data
+    # atlas e coordenadas novas
+    atlas = Image.new("RGBA", (1024, 1024), (40, 40, 48, 255))
+    atlas.paste((0, 0, 0, 0), (0, 512, 512, 1024))
+    uv = me.uv_layers.active.data
+    usados = {p.material_index for p in me.polygons}
+    lugar = {}
+    for i, m in enumerate(me.materials):
+        if i not in usados:
+            continue
+        tipo = next(t for t in ("glasses", "opacity", "head", "body") if t in m.name)
+        x, y, w, h = CAIXAS[tipo]
+        im = carregar(fontes[m.name], m.name, (w, h))
+        a = np.asarray(im).astype(float) / 255
+        if d.get("tex"):
+            a = d["tex"](tipo, a.copy())
+            if nome == "detetive" and tipo == "head":
+                fio = Image.fromarray((np.clip(cabelo_branco(np.asarray(im).astype(float) / 255), 0, 1) * 255).astype("uint8"))
+                atlas.paste(fio, CAIXAS["cabelo"][:2])
+                lugar["cabelo"] = CAIXAS["cabelo"]
+        atlas.paste(Image.fromarray((np.clip(a, 0, 1) * 255).astype("uint8")), (x, y))
+        lugar[i] = (x, y, w, h)
+    volume = me.attributes.get("volume")
+    for p in me.polygons:
+        peruca = volume and volume.data[p.index].value
+        x, y, w, h = lugar["cabelo"] if peruca else lugar[p.material_index]
+        cu = sum(uv[l].uv[0] for l in p.loop_indices) / len(p.loop_indices)
+        cv = sum(uv[l].uv[1] for l in p.loop_indices) / len(p.loop_indices)
+        for l in p.loop_indices:
+            u, v = uv[l].uv[0] - math.floor(cu), uv[l].uv[1] - math.floor(cv)
+            u, v = min(max(u, 0.002), 0.998), min(max(v, 0.002), 0.998)
+            uv[l].uv = ((x + u * w) / 1024, 1 - (y + (1 - v) * h) / 1024)
+    # alivia a roupa; rosto e cabelo ficam inteiros
+    corpo = {i for i, m in enumerate(me.materials) if "body" in m.name}
+    grupo = malha.vertex_groups.new(name="_alivia")
+    vs = {v for p in me.polygons if p.material_index in corpo for v in p.vertices}
+    grupo.add(list(vs), 1.0, "REPLACE")
+    bpy.context.view_layer.objects.active = malha
+    mod = malha.modifiers.new("dec", "DECIMATE")
+    mod.ratio, mod.vertex_group, mod.vertex_group_factor = 0.62, "_alivia", 1.0
+    while malha.modifiers[0] != mod:
+        bpy.ops.object.modifier_move_up(modifier="dec")
+    bpy.ops.object.modifier_apply(modifier="dec")
+    malha.vertex_groups.remove(malha.vertex_groups["_alivia"])
+    # transforma tudo em metros
+    bpy.context.view_layer.update()
+    mundo = malha.matrix_world.copy()
+    malha.parent = None
+    malha.matrix_world = mundo
+    bpy.ops.object.select_all(action="DESELECT")
+    for o in (arm, malha):
+        o.select_set(True)
+    bpy.context.view_layer.objects.active = arm
+    bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
+    if arm.animation_data:
+        arm.animation_data_clear()
+    if d.get("cachecol"):
+        cachecol(arm, malha, atlas)
+    mat = bpy.data.materials.new("gente")
+    malha.data.materials.clear()
+    malha.data.materials.append(mat)
+    for p in malha.data.polygons:
+        p.material_index = 0
+        p.use_smooth = True
+    malha.parent = arm
+    for m in malha.modifiers:
+        if m.type == "ARMATURE":
+            m.object = arm
+    arm.name, malha.name = "Esqueleto", "Corpo"
+    print(nome, "triangulos", sum(len(p.vertices) - 2 for p in malha.data.polygons))
+    if d.get("anima"):
+        animar(arm, ANIMA[d["anima"]])
+    for act in list(bpy.data.actions):  # sobras da importação
+        if act.name not in ANIMA.get(d.get("anima"), {}):
+            bpy.data.actions.remove(act)
+    while malha.data.color_attributes:
+        malha.data.color_attributes.remove(malha.data.color_attributes[0])
+    bpy.ops.export_scene.gltf(filepath=str(SAIDA / f"{nome}.glb"), export_format="GLB", export_yup=True,
+        export_animations=bool(d.get("anima")), export_animation_mode="ACTIONS", export_force_sampling=False, export_optimize_animation_size=True,
+        export_materials="NONE", export_tangents=False, export_morph=False, export_influence_nb=4, export_def_bones=False)
+    atlas.save(SAIDA / f"{nome}.png")
+    cfg = SAIDA / f"{nome}.png.import"  # comprimida com perda e com mipmaps: fica leve na web
+    if not cfg.exists():
+        cfg.write_text('[remap]\n\nimporter="texture"\ntype="CompressedTexture2D"\n\n[params]\n\ncompress/mode=1\ncompress/lossy_quality=0.78\nmipmaps/generate=true\nprocess/fix_alpha_border=true\ndetect_3d/compress_to=0\n')
+
+
+# ---------------------------------------------------------------- roupa do detetive
+
+def vestir_detetive(malha):
+    """Tira o crachá de médico, alonga o jaleco até virar sobretudo e dá volume ao cabelo."""
+    import bmesh
+    W = malha.matrix_world.copy()
+    I = W.inverted()
+    nomes = [m.name for m in malha.data.materials]
+    bm = bmesh.new()
+    bm.from_mesh(malha.data)
+    uv = bm.loops.layers.uv.active
+    volume = bm.faces.layers.int.new("volume")
+
+    def centro(f):
+        k = len(f.loops)
+        return sum(l[uv].uv[0] for l in f.loops) / k, 1 - sum(l[uv].uv[1] for l in f.loops) / k
+    corpo = [f for f in bm.faces if "body" in nomes[f.material_index]]
+    lixo = []
+    for f in corpo:
+        u, v = centro(f)
+        c = W @ f.calc_center_median()
+        if v > 0.9 and not 0.36 < u < 0.64 and 0.9 < c.z < 1.46 and abs(c.x) < 0.22:
+            lixo.append(f)
+    bmesh.ops.delete(bm, geom=lixo, context="FACES")
+    # barra
+    aba = set()
+    for f in bm.faces:
+        if "body" in nomes[f.material_index]:
+            u, v = centro(f)
+            if 0.27 < u < 0.73 and (v < 0.2 or 0.6 < v < 0.885) and 0.6 < (W @ f.calc_center_median()).z < 1.0:
+                aba.update(f.verts)
+    for q in aba:
+        c = W @ q.co
+        if c.z < 0.95:
+            k = (0.95 - c.z) / 0.29
+            c.z = 0.95 - (0.95 - c.z) * 1.72
+            c.x *= 1 + 0.14 * k
+            c.y = 0.0 + (c.y - 0.0) * (1 + 0.16 * k)
+            q.co = I @ c
+    # cabelo: uma casca sobre o couro cabeludo, mais grossa no meio
+    couro = []
+    for f in bm.faces:
+        if "_head" in nomes[f.material_index]:
+            u, v = centro(f)
+            c = W @ f.calc_center_median()
+            if c.z > 1.6 and v < 0.6 and (v < 0.108 or (v < 0.235 and (u < 0.3 or u > 0.7))):
+                couro.append(f)
+    dentro = set(couro)
+    borda = {q for f in couro for q in f.verts if any(g not in dentro for g in q.link_faces)}
+    meio = sum(((W @ f.calc_center_median()) for f in couro), Vector()) / len(couro)
+    novo = bmesh.ops.duplicate(bm, geom=couro + list({q for f in couro for q in f.verts}) + list({e for f in couro for e in f.edges}))
+    mapa = {o: n for o, n in novo["vert_map"].items() if isinstance(o, bmesh.types.BMVert)}
+    for o, n in mapa.items():
+        if o in borda or n in borda:
+            continue
+        c = W @ n.co
+        fora = (c - Vector((0, 0.0, 1.66))).normalized()
+        frente = max(0.0, min(1.0, (-c.y + 0.0) / 0.08))
+        n.co = I @ (c + fora * (0.013 + 0.007 * frente) + Vector((0, 0, 0.004)))
+    for f in novo["geom"]:
+        if isinstance(f, bmesh.types.BMFace):
+            f[volume] = 1
+            u0, v0 = centro(f)
+            for l in f.loops:
+                u, v = l[uv].uv
+                l[uv].uv = (u * 2.4, v * 2.4)
+    bm.to_mesh(malha.data)
+    bm.free()
+
+
+# ---------------------------------------------------------------- cachecol
+
+def cachecol(arm, malha, atlas):
+    """Duas voltas no pescoço e duas pontas nas costas, com ossos próprios."""
+    import bmesh
+    im = np.zeros((256, 256, 4))
+    yy, xx = np.mgrid[0:256, 0:256]
+    ponto = 0.78 + 0.16 * np.sin(xx * 0.8) * np.sin(yy * 0.55 + (xx // 8 % 2) * 1.6) + 0.10 * np.sin(xx * 0.2)
+    ponto *= 0.94 + 0.12 * np.random.RandomState(3).rand(256, 256)
+    im[..., :3] = np.clip(ponto[..., None] * np.array([0.72, 0.13, 0.15]), 0, 1)
+    im[..., 3] = 1
+    x0, y0, w, h = CAIXAS["extra"]
+    atlas.paste(Image.fromarray((im * 255).astype("uint8")), (x0, y0))
+    bpy.context.view_layer.objects.active = arm
+    bpy.ops.object.mode_set(mode="EDIT")
+    eb = arm.data.edit_bones
+    ps = [Vector((-0.03, 0.105, 1.50)), Vector((-0.03, 0.165, 1.27)), Vector((-0.03, 0.17, 1.06))]
+    for i in range(2):
+        b = eb.new(f"Ponta{i + 1}")
+        b.head, b.tail = ps[i], ps[i + 1]
+        b.parent = eb["Bip01 Spine2"] if i == 0 else eb["Ponta1"]
+        b.roll = 0
+    bpy.ops.object.mode_set(mode="OBJECT")
+    for g in ("Ponta1", "Ponta2"):
+        malha.vertex_groups.new(name=g)
+    bm = bmesh.new()
+    bm.from_mesh(malha.data)
+    camada = bm.loops.layers.uv.active
+    peso = bm.verts.layers.deform.verify()
+    gi = {g.name: g.index for g in malha.vertex_groups}
+
+    def cor(f, uvs):
+        for l, (u, v) in zip(f.loops, uvs):
+            l[camada].uv = ((x0 + 3 + (u % 1.0001) * (w - 6)) / 1024, 1 - (y0 + 3 + (v % 1.0001) * (h - 6)) / 1024)
+
+    def volta(cx, cy, cz, rx, ry, gr, alto, incl, giro):
+        N, K, an = 20, 8, []
+        for i in range(N):
+            t = 2 * math.pi * i / N
+            onda = 1 + 0.05 * math.sin(3 * t + giro)
+            c = Vector((cx + math.sin(t) * rx * onda, cy - math.cos(t) * ry * onda, cz - math.cos(t) * incl + 0.006 * math.sin(4 * t + giro)))
+            fora = Vector((math.sin(t), -math.cos(t), 0))
+            anel = []
+            for k in range(K):
+                q = 2 * math.pi * k / K
+                v = bm.verts.new(c + fora * math.cos(q) * gr + Vector((0, 0, math.sin(q) * alto)))
+                v[peso][gi["Bip01 Spine2"]] = 0.55
+                v[peso][gi["Bip01 Neck"]] = 0.45
+                anel.append(v)
+            an.append(anel)
+        for i in range(N):
+            for k in range(K):
+                j, m = (i + 1) % N, (k + 1) % K
+                f = bm.faces.new((an[i][k], an[j][k], an[j][m], an[i][m]))
+                cor(f, [(i / N * 0.99, k / K * 0.99), ((i + 1) / N * 0.99, k / K * 0.99), ((i + 1) / N * 0.99, (k + 1) / K * 0.99), (i / N * 0.99, (k + 1) / K * 0.99)])
+
+    def ponta(x, comp, larg, prof):
+        M, an = 8, []
+        for i in range(M + 1):
+            t = i / M
+            z = 1.515 - comp * t
+            y = 0.10 + prof + 0.07 * min(1, t * 2.2)
+            l = larg * (0.62 + 0.38 * min(1, t * 2.5)) / 2
+            anel = []
+            for dx, dy in ((-l, 0.0), (0, -0.012), (l, 0.0), (l, 0.014), (0, 0.022), (-l, 0.014)):
+                v = bm.verts.new((x + dx, y + dy, z))
+                s = min(1, max(0, (1.50 - z) / 0.05))
+                p2 = min(1, max(0, (1.32 - z) / 0.12))
+                for g, q in (("Bip01 Spine2", 1 - s), ("Ponta1", s * (1 - p2)), ("Ponta2", s * p2)):
+                    if q > 0.001:
+                        v[peso][gi[g]] = q
+                anel.append(v)
+            an.append(anel)
+        for i in range(M):
+            for k in range(6):
+                m = (k + 1) % 6
+                f = bm.faces.new((an[i][k], an[i][m], an[i + 1][m], an[i + 1][k]))
+                cor(f, [(k / 6 * 0.99, i / M * 0.99), ((k + 1) / 6 * 0.99, i / M * 0.99), ((k + 1) / 6 * 0.99, (i + 1) / M * 0.99), (k / 6 * 0.99, (i + 1) / M * 0.99)])
+        f = bm.faces.new(an[-1])
+        cor(f, [(0, 0), (0.5, 0), (0.9, 0), (0.9, 0.1), (0.5, 0.1), (0, 0.1)])
+
+    volta(0, 0.028, 1.505, 0.098, 0.098, 0.032, 0.036, 0.022, 0.0)
+    volta(0, 0.022, 1.548, 0.082, 0.086, 0.028, 0.030, 0.016, 2.0)
+    ponta(-0.045, 0.47, 0.10, 0.012)
+    ponta(0.03, 0.36, 0.10, 0.0)
+    novos = [f for f in bm.faces if f.verts[0].index == -1 or f.index == -1]
+    bmesh.ops.recalc_face_normals(bm, faces=novos)
+    bm.to_mesh(malha.data)
+    bm.free()
+
+
+# ---------------------------------------------------------------- animações
+
+def lado_de_cima(nome):
+    return any(p in nome for p in ("Spine", "Neck", "Head", "Clavicle", "Arm", "Forearm", "Hand", "Finger"))
+
+
+def ler(arq, quadros, fps):
+    """Rotação de cada osso e posição do quadril, no mundo, sem o deslocamento."""
+    f = glob.glob(str(RB / f"Animations/*/{arq}.max.fbx"))[0]
+    obs = importar(f)
+    a = [o for o in obs if o.type == "ARMATURE"][0]
+    guia = [o for o in obs if "MotionExtraction" in o.name][0]
+    ini, fim = map(int, a.animation_data.action.frame_range)
+    if quadros:
+        ini, fim = max(ini, quadros[0]), min(fim, quadros[1])
+    n = max(1, round((fim - ini) / 30 * fps))
+    r = []
+    for i in range(n + 1):
+        fr = ini + (fim - ini) * i / n
+        bpy.context.scene.frame_set(int(fr), subframe=fr - int(fr))
+        dg = guia.matrix_world.translation.copy()
+        rot = {b.name: (a.matrix_world @ b.matrix).to_quaternion() for b in a.pose.bones if not b.name.endswith("Nub")}
+        q = a.matrix_world @ a.pose.bones["Bip01 Pelvis"].head - Vector((dg.x, dg.y, 0))
+        pes = [(a.matrix_world @ a.pose.bones[f"Bip01 {l} Foot"].head).y - dg.y for l in "LR"]
+        r.append((rot, q, dg, pes))
+    for o in obs:
+        bpy.data.objects.remove(o)
+    return r, (fim - ini) / 30
+
+
+def animar(arm, lista):
+    ossos = [b for b in arm.data.bones if b.name.startswith("Bip01") and not any(k in b.name for k in ROSTO)]
+    repouso = {b.name: (b.parent.matrix_local.inverted() @ b.matrix_local if b.parent else b.matrix_local).to_quaternion() for b in arm.data.bones}
+    quadril = arm.data.bones["Bip01 Pelvis"].matrix_local
+    info = {}
+    bpy.context.preferences.edit.keyframe_new_interpolation_type = "LINEAR"
+    for nome, (base, quadros, fps, ciclo, cima) in lista.items():
+        r, dur = ler(base, quadros, fps)
+        if cima:
+            r2, _ = ler(cima, quadros, fps)
+            n = min(len(r), len(r2))
+            r = [({k: (r2[i][0][k] if lado_de_cima(k) else r[i][0][k]) for k in r[i][0]}, *r[i][1:]) for i in range(n)]
+        n = len(r)
+        locais = []
+        for rot, pos, _, _ in r:
+            l = {b.name: ((rot[b.parent.name] if b.parent else Quaternion()) @ repouso[b.name]).inverted() @ rot[b.name] for b in ossos}
+            locais.append((l, quadril.inverted() @ pos))
+        if ciclo:  # o fim encontra o começo, sem tranco
+            m = min(max(2, fps // 2), n // 4) if (quadros or cima) else 1
+            for i in range(m):
+                k = (i + 1) / m
+                l, p = locais[n - m + i]
+                for b in l:
+                    l[b] = l[b].slerp(locais[0][0][b] if l[b].dot(locais[0][0][b]) >= 0 else -locais[0][0][b], k)
+                locais[n - m + i] = (l, p.lerp(locais[0][1], k))
+        act = bpy.data.actions.new(nome)
+        arm.animation_data_create()
+        arm.animation_data.action = act
+        for b in arm.pose.bones:
+            b.rotation_mode = "QUATERNION"
+        antes = {}
+        for i, (l, p) in enumerate(locais):
+            fr = i * 30 / fps
+            for b, q in l.items():
+                if b in antes and antes[b].dot(q) < 0:
+                    q = -q
+                antes[b] = q
+                arm.pose.bones[b].rotation_quaternion = q
+                arm.pose.bones[b].keyframe_insert("rotation_quaternion", frame=fr)
+            arm.pose.bones["Bip01 Pelvis"].location = p
+            arm.pose.bones["Bip01 Pelvis"].keyframe_insert("location", frame=fr)
+        for cb in (c for ly in act.layers for st in ly.strips for c in st.channelbags):
+            for fc in cb.fcurves:
+                for kp in fc.keyframe_points:
+                    kp.interpolation = "LINEAR"
+        act.use_fake_user = True
+        anda = (r[-1][2] - r[0][2]).length
+        info[nome] = {"dur": round(dur, 3), "metros": round(anda, 3), "ciclo": ciclo}
+        if nome in ("andar", "correr"):  # em que parte do ciclo cada pé encosta
+            for j, lado in enumerate(("esq", "dir")):
+                z = [x[3][j] for x in r[:-1]]
+                toque = min(range(len(z)), key=lambda i: z[i]) + 1  # o pé mais à frente vai encostar
+                info[nome][lado] = round(toque / len(z) % 1, 3)
+        print("  ", nome, info[nome], len(locais), "quadros")
+    arm.animation_data.action = None
+    for b in arm.pose.bones:
+        b.rotation_quaternion = Quaternion()
+        b.location = Vector()
+    sexo = "f" if "sentado" in lista else "m"
+    (SAIDA / f"passos_{sexo}.json").write_text(json.dumps(info, indent=1))
+
+
+for quem in GENTE:
+    if not SO or quem in SO:
+        montar(quem)
+(SAIDA / "LICENCA.txt").write_text("Pessoas: Microsoft Rocketbox Avatar Library (malhas, texturas e animacoes), modificadas para este jogo.\nhttps://github.com/microsoft/Microsoft-Rocketbox\n\n" + (RB.parent / "LICENSE.md").read_text())

@@ -2,26 +2,26 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://cadwfaj1cpntw"
-path="res://.godot/imported/celia.png-ff329d64e5fb2dcd41de68fb1be9ce62.ctex"
+uid="uid://8f022tf8nf2m"
+path="res://.godot/imported/pedestre_a.png-ff2e5e7ae87390261a6017d64bd0b4ab.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/historia/rosto/celia.png"
-dest_files=["res://.godot/imported/celia.png-ff329d64e5fb2dcd41de68fb1be9ce62.ctex"]
+source_file="res://assets/gente/pedestre_a.png"
+dest_files=["res://.godot/imported/pedestre_a.png-ff2e5e7ae87390261a6017d64bd0b4ab.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=1
 compress/high_quality=false
-compress/lossy_quality=0.7
+compress/lossy_quality=0.78
 compress/hdr_compression=1
 compress/normal_map=0
 compress/channel_pack=0
-mipmaps/generate=false
+mipmaps/generate=true
 mipmaps/limit=-1
 roughness/mode=0
 roughness/src_normal=""
@@ -31,4 +31,4 @@ process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
 process/size_limit=0
-detect_3d/compress_to=1
+detect_3d/compress_to=0

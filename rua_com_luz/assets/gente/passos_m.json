@@ -1,0 +1,56 @@
+{
+ "parado": {
+  "dur": 2.733,
+  "metros": 0.0,
+  "ciclo": true
+ },
+ "olhar": {
+  "dur": 4.633,
+  "metros": 0.0,
+  "ciclo": false
+ },
+ "andar": {
+  "dur": 1.067,
+  "metros": 1.595,
+  "ciclo": true,
+  "esq": 0.719,
+  "dir": 0.219
+ },
+ "correr": {
+  "dur": 0.733,
+  "metros": 2.112,
+  "ciclo": true,
+  "esq": 0.818,
+  "dir": 0.273
+ },
+ "agachar": {
+  "dur": 3.9,
+  "metros": 0.166,
+  "ciclo": false
+ },
+ "levantar": {
+  "dur": 3.133,
+  "metros": 0.173,
+  "ciclo": false
+ },
+ "pegar": {
+  "dur": 5.0,
+  "metros": 0.0,
+  "ciclo": false
+ },
+ "falar": {
+  "dur": 13.967,
+  "metros": 0.0,
+  "ciclo": true
+ },
+ "celular": {
+  "dur": 5.967,
+  "metros": 0.0,
+  "ciclo": true
+ },
+ "sentado_fala": {
+  "dur": 10.967,
+  "metros": 0.0,
+  "ciclo": true
+ }
+}

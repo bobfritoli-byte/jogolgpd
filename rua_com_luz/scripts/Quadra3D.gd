@@ -13,6 +13,8 @@ const M := 0.029                  # metros por pixel dos personagens e móveis
 
 var portas := {}                  # nome do prédio -> ponto na calçada em frente
 var barreiras: Array = []         # Rect2 no plano x, z: a rua não deixa passar
+var luzes_da_sala := {"agencia": [[Vector3(1.4, 2.6, 2.4), Color(0.8, 0.92, 1.0) * 0.5]]}
+var fontes: Array = []            # [posição, cor]: o que ilumina as pessoas
 var _lisas := {}
 
 
@@ -27,6 +29,12 @@ func acompanhar(s: float) -> void:
 	for l in _luzes:
 		if is_instance_valid(l[0]):
 			l[0].visible = absf(l[1] - s) < 34.0
+
+
+## Guarda cada letreiro também como luz para as pessoas, mesmo no modo leve.
+func _luz(pai: Node3D, s: float, onde: Vector3, c: Color, raio: float, forca: float) -> void:
+	fontes.append([pai.transform * onde, c.lerp(Color.WHITE, 0.25) * 0.85])
+	super(pai, s, onde, c, raio, forca)
 
 
 ## Monta tudo de uma vez: a quadra e uma vizinha de cada lado, só para ver.
@@ -70,6 +78,7 @@ func _montar(k: int) -> Node3D:
 			_poste(no, INICIO + 12.0 + i * 24.0 + (6.0 if lado > 0.0 else 0.0), lado)
 			var pe := ponto(INICIO + 12.0 + i * 24.0 + (6.0 if lado > 0.0 else 0.0), lado * 5.3)
 			barreiras.append(Rect2(pe.x - 0.12, pe.z - 0.12, 0.24, 0.24))
+			fontes.append([Vector3(lado * 3.9, 4.6, pe.z), Color(1.0, 0.78, 0.5) * 1.5])
 		_transversal(no, FIM + ESQUINA + 0.3, lado, rng)
 		_araucaria(no, FIM + 10.5, lado * 12.0, rng)
 	_ponto_tubo(no, 128.0, -1.0)
@@ -92,7 +101,57 @@ func _montar(k: int) -> Node3D:
 		torre.rotation.y = rng.randf() * TAU
 	for p in [[93.0, 1.6], [109.0, -1.8], [131.0, 1.2], [148.0, -1.0]]:
 		_poca(no, p[0], p[1], rng)
+	_objetos(no)
 	return no
+
+
+## Coisas da calçada: orelhão, banca, caixa de correio e hidrante.
+func _objetos(no: Node3D) -> void:
+	var o := Node3D.new()  # orelhão
+	o.position = Vector3(-5.6, 0.16, -104.5)
+	o.rotation.y = PI / 2.0
+	no.add_child(o)
+	cilindro(o, 0.06, 1.5, Vector3(0, 0.75, -0.18), cor(Color(0.55, 0.58, 0.64)))
+	var casca := bola(o, 0.5, Vector3(0, 1.72, 0), cor(Color(0.95, 0.42, 0.08)))
+	casca.scale = Vector3(0.86, 1.05, 0.86)
+	var vao := bola(o, 0.42, Vector3(0, 1.66, 0.13), cor(Color(0.13, 0.08, 0.08)))
+	vao.scale = Vector3(0.84, 1.0, 0.84)
+	caixa(o, Vector3(0.24, 0.34, 0.1), Vector3(0, 1.6, 0.47), cor(Color(0.18, 0.3, 0.62)))
+	caixa(o, Vector3(0.06, 0.26, 0.06), Vector3(-0.08, 1.62, 0.55), cor(Color(0.06, 0.06, 0.08)))
+	caixa(o, Vector3(0.1, 0.12, 0.02), Vector3(0.05, 1.6, 0.525), cor(Color(0.8, 0.84, 0.9), 0.9))
+	barreiras.append(Rect2(-5.95, -104.85, 0.7, 0.7))
+	var b := Node3D.new()  # banca de jornal
+	b.position = Vector3(-6.75, 0.16, -139.0)
+	b.rotation.y = PI / 2.0
+	no.add_child(b)
+	caixa(b, Vector3(3.0, 2.3, 1.1), Vector3(0, 1.15, 0), cor(Color(0.16, 0.36, 0.26)))
+	caixa(b, Vector3(3.3, 0.14, 1.7), Vector3(0, 2.36, 0.2), cor(Color(0.12, 0.27, 0.2)))
+	caixa(b, Vector3(2.7, 0.42, 0.04), Vector3(0, 2.02, 0.57), cor(Color(0.95, 0.85, 0.55), 0.9))
+	caixa(b, Vector3(2.7, 1.3, 0.04), Vector3(0, 1.1, 0.56), cor(Color(0.35, 0.3, 0.24), 0.8))
+	var capas := [Color(0.85, 0.25, 0.25), Color(0.92, 0.9, 0.82), Color(0.25, 0.5, 0.8), Color(0.95, 0.7, 0.2), Color(0.4, 0.7, 0.45), Color(0.8, 0.45, 0.7)]
+	for i in 14:
+		var onde := Vector3(-1.16 + (i % 7) * 0.385, 1.4 - (i / 7) * 0.6, 0.6)
+		caixa(b, Vector3(0.3, 0.46, 0.02), onde, cor(capas[(i * 5 + i / 7) % 6], 0.75))
+		caixa(b, Vector3(0.24, 0.08, 0.02), onde + Vector3(0, 0.14, 0.012), cor(Color(0.97, 0.96, 0.9), 0.85))
+	barreiras.append(Rect2(-7.4, -140.55, 1.25, 3.1))
+	fontes.append([Vector3(-5.6, 2.1, -139.0), Color(1.0, 0.85, 0.55) * 1.3])
+	placa(b, Vector2(4.0, 3.0), Vector3(0, 0.02, 1.4), halo(Color(1.0, 0.8, 0.45, 0.25)), Vector3(-PI / 2.0, 0, 0))
+	var c := Node3D.new()  # caixa de correio
+	c.position = Vector3(5.45, 0.16, -119.6)
+	c.rotation.y = -PI / 2.0
+	no.add_child(c)
+	caixa(c, Vector3(0.12, 0.75, 0.12), Vector3(0, 0.37, 0), cor(Color(0.2, 0.22, 0.3)))
+	caixa(c, Vector3(0.52, 0.72, 0.4), Vector3(0, 1.08, 0), cor(Color(0.95, 0.76, 0.12)))
+	caixa(c, Vector3(0.56, 0.1, 0.44), Vector3(0, 1.48, 0), cor(Color(0.12, 0.25, 0.6)))
+	caixa(c, Vector3(0.34, 0.05, 0.02), Vector3(0, 1.32, 0.205), cor(Color(0.05, 0.05, 0.08)))
+	barreiras.append(Rect2(5.2, -119.9, 0.5, 0.6))
+	var h := Node3D.new()  # hidrante
+	h.position = Vector3(5.35, 0.16, -97.0)
+	no.add_child(h)
+	cilindro(h, 0.13, 0.55, Vector3(0, 0.28, 0), cor(Color(0.82, 0.14, 0.13)))
+	bola(h, 0.14, Vector3(0, 0.58, 0), cor(Color(0.9, 0.2, 0.17)))
+	cilindro(h, 0.06, 0.42, Vector3(0, 0.38, 0), cor(Color(0.72, 0.72, 0.76)), Vector3(0, 0, PI / 2.0))
+	barreiras.append(Rect2(5.2, -97.15, 0.3, 0.3))
 
 
 func _placa_agencia(onde: Transform3D) -> void:
@@ -103,6 +162,7 @@ func _placa_agencia(onde: Transform3D) -> void:
 	caixa(a, Vector3(7.4, 0.72, 0.16), Vector3(0, y, 0.2), cor(Color(0.05, 0.1, 0.26), 1.0))
 	placa(a, Vector2(11.0, 3.4), Vector3(0, y, 0.36), halo(Color(0.35, 0.6, 1.0, 0.32)))
 	placa(a, Vector2(6.0, 6.0), Vector3(0, -0.12, 3.6), halo(Color(0.35, 0.6, 1.0, 0.34)), Vector3(-PI / 2.0, 0, 0))
+	fontes.append([onde * Vector3(0, 2.6, 2.2), Color(0.45, 0.65, 1.0) * 1.5])
 	a.add_child(letreiro("PREVIDÊNCIA DE NOVA AURORA", 0.0088, Vector3(0, y, 0.3), Color(0.9, 0.95, 1.0)))
 
 
@@ -229,6 +289,7 @@ func casa(lista: Array) -> Node3D:
 	figura(no, lisa("historia/telefone"), Vector3(0.0, 0.66, 1.58))
 	caixa(no, Vector3(5.2, 0.02, 2.2), Vector3(-0.6, 0.01, 2.7), cor(Color(0.45, 0.13, 0.17), 1.0))
 	caixa(no, Vector3(4.8, 0.02, 1.8), Vector3(-0.6, 0.015, 2.7), cor(Color(0.56, 0.2, 0.2), 1.0))
+	luzes_da_sala["casa"] = [[Vector3(-1.0, 2.1, 2.6), Color(1.0, 0.8, 0.58) * 0.34]]
 	for h in [[Vector3(-1.5, 2.2, 1.7), 5.2, 0.34], [Vector3(-0.4, 0.05, 2.4), 7.0, 0.22]]:
 		placa(no, Vector2(h[1], h[1]), h[0], halo(Color(1.0, 0.68, 0.32, h[2])), Vector3(0.0 if h[0].y > 1.0 else -PI / 2.0, 0, 0))
 	return no

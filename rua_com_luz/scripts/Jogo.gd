@@ -71,6 +71,7 @@ var _toast_tween: Tween
 var _sons := {}
 var _players: Array = []
 var _proximo_player := 0
+var _vez_do_passo := 0
 var _chuva: AudioStreamPlayer
 var _musica: AudioStreamPlayer
 
@@ -469,7 +470,16 @@ func som(nome: String, volume_db := 0.0) -> void:
 	_proximo_player = (_proximo_player + 1) % _players.size()
 	p.stream = _sons[nome]
 	p.volume_db = volume_db
+	p.pitch_scale = 1.0
 	p.play()
+
+
+## Passo no piso dado: "madeira", "piso", "calcada", "asfalto" ou "poca". Cada um
+## tem quatro variações e muda um pouco de tom, para não soar repetido.
+func passo(piso: String, volume_db := 0.0) -> void:
+	_vez_do_passo = (_vez_do_passo + 1 + randi() % 2) % 4
+	som("pe_%s%d" % [piso, _vez_do_passo], volume_db)
+	_players[posmod(_proximo_player - 1, _players.size())].pitch_scale = randf_range(0.94, 1.07)
 
 
 func ambiente(chuva_db: float, musica := true) -> void:
@@ -515,7 +525,7 @@ func _tom(notas: Array, dur: float, forma := "seno", vol := 0.35) -> AudioStream
 
 
 func _criar_sons() -> void:
-	for i in 5:
+	for i in 8:
 		var p := AudioStreamPlayer.new()
 		add_child(p)
 		_players.append(p)
@@ -618,3 +628,48 @@ func _criar_sons() -> void:
 				v += (r - g) * 0.3 * minf(1.0, t * 60.0) * exp(-30.0 * t)
 			a.append(v)
 		_sons[nome] = _wav(a, taxa)
+	_criar_passos(taxa, rng)
+	_sons["chute"] = _tom([95, 60], 0.09, "seno", 0.7)
+	_sons["lata"] = _tom([1870, 2430, 1540, 2110], 0.045, "quadrada", 0.16)
+	_sons["telefone"] = _tom([440, 480, 440, 480, 440, 480], 0.09, "quadrada", 0.14)
+
+
+## Pisada em dois tempos, como sapato de sola: o calcanhar e, logo depois, a ponta.
+## [grave do calcanhar, quanto dura, estalo, chiado de água, segundo tempo]
+func _criar_passos(taxa: int, rng: RandomNumberGenerator) -> void:
+	var pisos := {
+		"madeira": [118.0, 26.0, 0.35, 0.0, 0.62], "piso": [205.0, 48.0, 1.0, 0.0, 0.5],
+		"calcada": [165.0, 44.0, 0.75, 0.22, 0.5], "asfalto": [130.0, 42.0, 0.5, 0.3, 0.45], "poca": [90.0, 30.0, 0.15, 1.0, 0.7],
+	}
+	for nome in pisos:
+		var p: Array = pisos[nome]
+		for v in 4:
+			var a := PackedFloat32Array()
+			var grave: float = p[0] * rng.randf_range(0.92, 1.1)
+			var atraso := rng.randf_range(0.062, 0.085)
+			var g := 0.0
+			var m := 0.0
+			var pico := 0.0
+			for i in int(taxa * (0.34 if nome == "poca" else 0.24)):
+				var t := float(i) / taxa
+				var r := rng.randf_range(-1.0, 1.0)
+				g += (r - g) * 0.16
+				m += (r - m) * 0.5
+				var x := 0.0
+				for k in 2:
+					var u := t - k * atraso
+					if u < 0.0:
+						continue
+					var f: float = 1.0 if k == 0 else p[4]
+					var bate := sin(TAU * grave * (1.0 + 0.25 * k) * u * (1.0 - u * 1.2)) * exp(-p[1] * u)
+					var oco := sin(TAU * grave * 2.7 * u) * exp(-p[1] * 1.6 * u) * (0.45 if nome == "madeira" else 0.2)
+					var estalo: float = (r - g) * exp(-190.0 * u) * p[2]
+					x += (bate * 0.8 + oco + g * 1.1 * exp(-60.0 * u) + estalo) * f
+				var agua: float = p[3]
+				if agua > 0.0:
+					x += (m - g) * agua * minf(1.0, t * 45.0) * exp(-(11.0 if nome == "poca" else 24.0) * t) * (0.7 + 0.3 * sin(t * 190.0 + v))
+				pico = maxf(pico, absf(x))
+				a.append(x)
+			for i in a.size():
+				a[i] *= 0.85 / pico * minf(1.0, (a.size() - i) / 200.0)
+			_sons["pe_%s%d" % [nome, v]] = _wav(a, taxa)
