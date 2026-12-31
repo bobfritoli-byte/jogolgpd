@@ -1,0 +1,679 @@
+class_name Historia
+extends Node
+## Modo História em 3ª pessoa: andar pela quadra, entrar nos lugares, procurar
+## objetos e juntar anotações. Aqui fica a mecânica; o enredo, os papéis e as
+## conversas da fase estão em Fase1.gd.
+
+const ARQ := "user://historia.cfg"
+const RAIO := 0.32
+const ALCANCE := 1.75
+const PASSO_FIGURA := 0.34
+const ROTACOES := ["north", "north-east", "east", "south-east", "south", "south-west", "west", "north-west"]
+
+signal chegou(lugar: String)
+
+var fase: Fase1
+var lugar := ""
+var pos := Vector3.ZERO
+var olhando := Vector3(0, 0, -1)
+var giro := 0.0                   # direção da câmera
+var jogando := false
+var tempo := 0.0
+var pontos: Array = []            # {id, pos, texto, acao, item, raio, no}
+var rua: Quadra3D
+var hud: Hud
+
+var _dentro: Quadra3D
+var _salas := {}
+var _barreiras := {}
+var _mundo: SubViewport
+var _amb: Environment
+var _camera: Camera3D
+var _figura: Sprite3D
+var _corpo: Node3D
+var _tela: CanvasLayer
+var _painel: PanelContainer
+var _chuva: CanvasLayer
+var _olho := Vector3.ZERO
+var _alvo := Vector3.ZERO
+var _andado := 0.0
+var _seguido := 0.0
+var _ritmo := 0.0
+var _pisada := 0
+var _toque := false
+var _leve := false
+var _dedo_anda := -1
+var _dedo_olha := -1
+var _centro := Vector2.ZERO
+var _manche := Vector2.ZERO
+var _passeio: Array = []          # pedestres: {no, pasta, x, s, de, ate, dir}
+var _capuz := {}
+var _brilhos := {}
+var _ocupado := false
+
+
+class HudHistoria extends Hud:
+	func _toque() -> void:
+		pass  # aqui se anda com o manche
+
+
+func _ready() -> void:
+	Jogo.reiniciar()
+	Jogo.ambiente(-6.0)
+	_toque = DisplayServer.is_touchscreen_available()
+	_leve = _toque if Perseguicao3D.escolha_leve < 0 else Perseguicao3D.escolha_leve == 1
+	_montar()
+	fase = Fase1.new()
+	fase.h = self
+	hud.visible = false
+	_colocar("rua", Vector3(5.9, 0, -88.0), Vector3(-0.4, 0, -1))
+	_convidar()
+
+
+func _montar() -> void:
+	var fundo := CanvasLayer.new()
+	fundo.layer = 0
+	add_child(fundo)
+	var moldura := SubViewportContainer.new()
+	moldura.size = Vector2(640, 360)
+	moldura.stretch = true
+	moldura.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	fundo.add_child(moldura)
+	_mundo = SubViewport.new()
+	_mundo.size = Vector2i(640, 360)
+	_mundo.own_world_3d = true
+	moldura.add_child(_mundo)
+	_amb = Environment.new()
+	_amb.background_mode = Environment.BG_COLOR
+	_amb.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	_amb.ambient_light_color = Color(0.55, 0.56, 0.85)
+	_amb.ambient_light_energy = 0.72
+	_amb.fog_light_color = Color(0.075, 0.075, 0.16)
+	_amb.fog_density = 0.013
+	_amb.fog_sky_affect = 0.0
+	var ceu := WorldEnvironment.new()
+	ceu.environment = _amb
+	_mundo.add_child(ceu)
+
+	rua = Quadra3D.new()
+	rua.leve = _leve
+	_mundo.add_child(rua)
+	rua.construir()
+	_barreiras["rua"] = rua.barreiras
+	_enfeitar_rua()
+	_dentro = Quadra3D.new()
+	_dentro.leve = true  # nos interiores a luz é toda pintada
+	_mundo.add_child(_dentro)
+	for s in ["casa", "agencia"]:
+		_barreiras[s] = []
+		_salas[s] = _dentro.call(s, _barreiras[s])
+		_salas[s].visible = false
+
+	_corpo = Node3D.new()
+	_mundo.add_child(_corpo)
+	_figura = rua.figura(_corpo, _tex("detetive", "north"), Vector3.ZERO, true)
+	rua.sombra(_corpo, 1.1)
+	_camera = Camera3D.new()
+	_camera.near = 0.1
+	_camera.far = 190.0
+	_camera.fov = 58.0
+	_mundo.add_child(_camera)
+	_camera.make_current()
+
+	_chuva = CanvasLayer.new()
+	_chuva.layer = 2
+	add_child(_chuva)
+	_chuva.add_child(Desenho.new(_desenhar_chuva, 0.0, true))
+	_tela = CanvasLayer.new()
+	_tela.layer = 9
+	add_child(_tela)
+	_tela.add_child(Desenho.new(_desenhar_tela, 0.0, true))
+	hud = HudHistoria.new()
+	add_child(hud)
+	var sair := Button.new()
+	sair.text = "Sair"
+	sair.focus_mode = Control.FOCUS_NONE
+	sair.add_theme_font_size_override("font_size", 10)
+	sair.position = Vector2(594, 34)
+	sair.pressed.connect(func():
+		if Jogo.pode_agir():
+			_salvar()
+			Jogo.ir("res://cenas/Titulo.tscn"))
+	hud.add_child(sair)
+
+
+func _tex(quem: String, qual: String) -> ImageTexture:
+	return rua.lisa("historia/%s/%s" % [quem, qual])
+
+
+func _enfeitar_rua() -> void:
+	var moto := rua.figura(rua, rua.lisa("cenario/rua/moto"), Vector3(4.35, 0, -87.0), true)
+	moto.pixel_size = 0.026
+	_barreiras["rua"].append(Rect2(3.7, -87.6, 1.3, 1.2))
+	var banco := rua.figura(rua, rua.lisa("historia/banco"), Vector3(7.15, 0.16, -107.0))
+	banco.rotation.y = -PI / 2.0
+	_barreiras["rua"].append(Rect2(6.7, -108.1, 0.9, 2.2))
+	rua.figura(rua, rua.lisa("historia/tiao"), Vector3(6.95, 0.16, -107.0), true)
+	rua.figura(rua, rua.lisa("historia/lixeira"), Vector3(5.4, 0.16, -114.0), true)
+	for p in [["pedestre_a", -6.7, 100.0, 86.0, 120.0, 1.0], ["pedestre_b", 6.2, 142.0, 112.0, 151.0, -1.0]]:
+		var no := Node3D.new()
+		rua.add_child(no)
+		rua.sombra(no, 0.9)
+		_passeio.append({"no": no, "fig": rua.figura(no, _tex(p[0], "south"), Vector3.ZERO, true), "pasta": p[0], "x": p[1], "s": p[2], "de": p[3], "ate": p[4], "dir": p[5], "and": 0.0})
+
+
+# ---------------------------------------------------------------- começo
+
+func _convidar() -> void:
+	var guardado := ConfigFile.new()
+	var tem := guardado.load(ARQ) == OK and int(guardado.get_value("fase1", "etapa", 0)) in range(1, Fase1.FIM)
+	var teclas := "Andar: WASD ou setas · Olhar em volta: arraste o mouse · Investigar: E · Caderno: Tab"
+	if _toque:
+		teclas = "Deite o celular. Polegar esquerdo anda, arraste do lado direito para olhar em volta e toque em INVESTIGAR."
+	var botoes := [["Continuar", comecar.bind(guardado)], ["Começar do início", comecar]] if tem else [["Começar", comecar]]
+	botoes += [["Modo leve: %s" % ("ligado" if _leve else "desligado"), func():
+		Perseguicao3D.escolha_leve = 0 if _leve else 1
+		Jogo.som("blip")
+		Jogo.ir("res://cenas/Historia.tscn")], ["Voltar", func():
+		Jogo.som("blip")
+		Jogo.ir("res://cenas/Titulo.tscn")]]
+	janela("FASE 1 · A LIGAÇÃO QUE SABIA TUDO", "Protótipo do Modo História\n\nEnganaram a Dona Lourdes, a mulher que criou você. O homem do telefone sabia o CPF, o benefício e até o banco dela.\n\nProcure objetos, leia com atenção e descubra de onde saíram esses dados.\n\n" + teclas, botoes)
+
+
+func janela(titulo: String, texto: String, botoes: Array, tam := 12) -> void:
+	_painel = PanelContainer.new()
+	_painel.custom_minimum_size = Vector2(470, 0)
+	var camada := CanvasLayer.new()
+	camada.layer = 16
+	add_child(camada)
+	camada.add_child(_painel)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 7)
+	_painel.add_child(v)
+	for l in [[titulo, 16, Color(1.0, 0.5, 0.55)], [texto, tam, Color(0.88, 0.93, 0.95)]]:
+		var r := Label.new()
+		r.text = l[0]
+		r.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		r.custom_minimum_size = Vector2(454, 0)
+		r.add_theme_font_size_override("font_size", l[1])
+		r.add_theme_color_override("font_color", l[2])
+		v.add_child(r)
+	var linha := HBoxContainer.new()
+	linha.add_theme_constant_override("separation", 6)
+	for i in botoes.size():
+		var b := Button.new()
+		b.text = botoes[i][0]
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.pressed.connect(botoes[i][1])
+		(v if i == 0 else linha).add_child(b)
+		if i == 0:
+			Abertura.destacar(b)
+			b.grab_focus()
+	v.add_child(linha)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	if is_instance_valid(_painel):
+		_painel.position = ((Vector2(640, 360) - _painel.size) / 2.0).round()
+
+
+func fechar_janela() -> void:
+	if is_instance_valid(_painel):
+		_painel.get_parent().queue_free()
+	_painel = null
+
+
+func comecar(guardado: ConfigFile = null) -> void:
+	if jogando:
+		return
+	fechar_janela()
+	get_viewport().gui_release_focus()
+	hud.visible = true
+	jogando = true
+	if guardado:
+		fase.etapa = guardado.get_value("fase1", "etapa")
+		fase.pistas = guardado.get_value("fase1", "pistas")
+		tempo = guardado.get_value("fase1", "tempo")
+		Jogo.caderno = guardado.get_value("fase1", "caderno")
+		Jogo.caderno_mudou.emit()
+		entrar(guardado.get_value("fase1", "lugar"), true)
+	else:
+		_ao_chegar()
+		fase.abertura()
+
+
+func _salvar() -> void:
+	if not jogando:
+		return
+	var cf := ConfigFile.new()
+	for c in [["etapa", fase.etapa], ["pistas", fase.pistas], ["tempo", tempo], ["caderno", Jogo.caderno], ["lugar", lugar]]:
+		cf.set_value("fase1", c[0], c[1])
+	cf.save(ARQ)
+
+
+# ---------------------------------------------------------------- lugares
+
+func entrar(novo: String, direto := false) -> void:
+	if _ocupado:
+		return
+	_ocupado = true
+	Jogo.bloquear()
+	var antes := lugar
+	if not direto:
+		Jogo.som("porta")
+		await create_tween().tween_property(Jogo._fade, "color:a", 1.0, 0.3).finished
+	if novo == "rua":
+		var porta: Vector3 = rua.portas.get({"casa": "sobrados", "agencia": "cambio"}.get(antes, ""), Vector3(5.9, 0, -88.0))
+		var fora := Vector3(-signf(porta.x), 0, 0)
+		# sai já virado para o outro lado da quadra
+		_colocar("rua", Vector3(porta.x, 0, porta.z) + fora * 0.9, Vector3(0, 0, 1 if antes == "agencia" else -1))
+	else:
+		_colocar(novo, Vector3(-4.0 if novo == "casa" else 4.6, 0, 1.3), Vector3(0.3, 0, 1))
+	_ao_chegar()
+	if not direto:
+		await create_tween().tween_property(Jogo._fade, "color:a", 0.0, 0.35).finished
+	Jogo.liberar()
+	_ocupado = false
+	_salvar()
+	chegou.emit(novo)
+	fase.entrou(novo)
+
+
+func _colocar(novo: String, onde: Vector3, olha: Vector3) -> void:
+	lugar = novo
+	pos = onde
+	olhando = olha.normalized()
+	giro = atan2(-olhando.x, -olhando.z) if novo == "rua" else 0.0
+	rua.visible = novo == "rua"
+	for s in _salas:
+		_salas[s].visible = s == novo
+	_chuva.visible = novo == "rua"
+	_amb.fog_enabled = novo == "rua"
+	_amb.background_color = Color(0.045, 0.045, 0.11) if novo == "rua" else Color(0.03, 0.025, 0.04)
+	Jogo.ambiente(-6.0 if novo == "rua" else -20.0)
+	_camera_para(1.0)
+	_animar(0.0, 0.0)
+
+
+func _ao_chegar() -> void:
+	refazer_pontos()
+	hud.objetivo(fase.objetivo())
+
+
+## Monta de novo a lista do que dá para fazer neste lugar.
+func refazer_pontos() -> void:
+	for p in pontos:
+		if p.get("no") != null:
+			p["no"].queue_free()
+	for b in _brilhos.values():
+		b.queue_free()
+	_brilhos.clear()
+	pontos = fase.pontos(lugar)
+	var pai: Node3D = rua if lugar == "rua" else _salas[lugar]
+	for p in pontos:
+		p["no"] = null
+		if p.has("img"):
+			p["no"] = rua.figura(pai, rua.lisa("historia/" + p["img"]), p["pos"], true)
+		if p.get("item", false) and not fase.pistas.has(p["id"]):
+			_brilhos[p["id"]] = rua.placa(pai, Vector2(0.9, 0.9), p["pos"] + Vector3(0, 0.2, 0.1), rua._virado(Color(1.0, 0.85, 0.4, 0.75)))
+
+
+func ponto_perto() -> Dictionary:
+	var melhor := {}
+	var nota := INF
+	for p in pontos:
+		var d := Vector2(p["pos"].x - pos.x, p["pos"].z - pos.z).length()
+		if d < p.get("raio", ALCANCE):
+			d -= 0.5 if p.get("item", false) and not fase.pistas.has(p["id"]) else 0.0
+			if d < nota:
+				nota = d
+				melhor = p
+	return melhor
+
+
+func agir() -> void:
+	if not jogando or _ocupado or not Jogo.pode_agir():
+		return
+	var p := ponto_perto()
+	if p.is_empty():
+		return
+	_soltar_dedos()
+	if p.has("ao_lado"):  # não fica na frente de quem está falando
+		pos = p["ao_lado"]
+	var dir: Vector3 = p["pos"] - pos
+	dir.y = 0.0
+	if dir.length() > 0.05:
+		olhando = dir.normalized()
+	await p["acao"].call()
+	if is_inside_tree() and lugar != "" and not _ocupado:
+		_ao_chegar()
+		_salvar()
+
+
+## Tira a lupa, se abaixa e abre o papel. Devolve quando a pessoa fecha.
+func examinar(id: String) -> void:
+	var ja: bool = fase.pistas.has(id)
+	if not ja:
+		Jogo.bloquear()
+		_ocupado = true
+		_figura.flip_h = _local(olhando).x < 0.0
+		for i in 9:
+			Quadra3D.vestir(_figura, rua.lisa("personagens/detetive/anim/examinar/%d" % i))
+			await get_tree().create_timer(0.075).timeout
+		_figura.flip_h = false
+		_ocupado = false
+		Jogo.liberar()
+	var doc := Documento.new()
+	add_child(doc)
+	doc.abrir(Fase1.PAPEIS[id], ja)
+	await doc.fechado
+	if not ja:
+		achou(id, Fase1.PAPEIS[id]["nota"][0], Fase1.PAPEIS[id]["nota"][1])
+
+
+func achou(id: String, titulo: String, texto: String) -> void:
+	if fase.pistas.has(id):
+		return
+	fase.pistas.append(id)
+	Jogo.anotar(id, titulo, texto)
+
+
+## Mostra uma imagem grande enquanto as falas correm embaixo.
+func com_imagem(img: String, falas: Array) -> void:
+	var c := CanvasLayer.new()
+	c.layer = 14
+	add_child(c)
+	var veu := ColorRect.new()
+	veu.color = Color(0.03, 0.02, 0.03, 0.8)
+	veu.size = Vector2(640, 360)
+	c.add_child(veu)
+	var q := TextureRect.new()
+	q.texture = rua.lisa("historia/" + img)
+	q.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	q.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	q.size = Vector2(288, 216)
+	q.position = Vector2(176, 22)
+	c.add_child(q)
+	await Jogo.dialogo.falar(falas)
+	c.queue_free()
+
+
+## O sujeito de capuz vigia a rua e foge quando o detetive chega perto.
+func por_capuz(s: float, x: float) -> void:
+	if not _capuz.is_empty():
+		return
+	var no := Node3D.new()
+	rua.add_child(no)
+	rua.sombra(no, 0.9)
+	_capuz = {"no": no, "fig": rua.figura(no, _tex("capuz", "south"), Vector3.ZERO, true), "x": x, "s": s, "foge": false, "and": 0.0}
+	no.position = Vector3(x, 0.02, -s)
+
+
+# ---------------------------------------------------------------- comandos
+
+func _entrada() -> Vector2:
+	var v := Vector2(Input.get_axis("esquerda", "direita"), _tecla(KEY_W, KEY_UP) - _tecla(KEY_S, KEY_DOWN)) + _manche
+	return v.limit_length(1.0)
+
+
+func _tecla(a: Key, b: Key) -> float:
+	return 1.0 if Input.is_physical_key_pressed(a) or Input.is_physical_key_pressed(b) else 0.0
+
+
+func _botao_agir() -> Rect2:
+	return Rect2(528, 276, 104, 70)
+
+
+func _soltar_dedos() -> void:
+	_dedo_anda = -1
+	_dedo_olha = -1
+	_manche = Vector2.ZERO
+
+
+func _unhandled_input(ev: InputEvent) -> void:
+	if not jogando or not Jogo.pode_agir():
+		return
+	if ev.is_action_pressed("interagir"):
+		agir()
+	elif ev is InputEventScreenTouch:
+		if not ev.pressed:
+			if ev.index == _dedo_anda:
+				_dedo_anda = -1
+				_manche = Vector2.ZERO
+			elif ev.index == _dedo_olha:
+				_dedo_olha = -1
+		elif _botao_agir().grow(6).has_point(ev.position):
+			agir()
+		elif ev.position.x < 290.0 and _dedo_anda < 0:
+			_dedo_anda = ev.index
+			_centro = ev.position
+		elif _dedo_olha < 0:
+			_dedo_olha = ev.index
+	elif ev is InputEventScreenDrag:
+		if ev.index == _dedo_anda:
+			var d: Vector2 = (ev.position - _centro) / 38.0
+			_manche = Vector2(d.x, -d.y).limit_length(1.0)
+			if _manche.length() < 0.2:
+				_manche = Vector2.ZERO
+		elif ev.index == _dedo_olha and lugar == "rua":
+			giro -= ev.relative.x * 0.009
+	elif ev is InputEventMouseMotion and not _toque and ev.button_mask & MOUSE_BUTTON_MASK_LEFT and lugar == "rua":
+		giro -= ev.relative.x * 0.007
+
+
+# ---------------------------------------------------------------- mundo
+
+func _process(delta: float) -> void:
+	delta = minf(delta, 0.05)
+	var anda := jogando and not _ocupado and Jogo.pode_agir()
+	if anda:
+		tempo += delta
+		passo(delta, _entrada())
+	else:
+		if not Jogo.pode_agir():
+			_soltar_dedos()
+		if not _ocupado:
+			_animar(0.0, delta)
+	_mover_gente(delta)
+	_camera_para(1.0 - exp(-7.0 * delta))
+	if lugar == "rua":
+		rua.acompanhar(-pos.z)
+		rua.horizonte(_camera.unproject_position(_camera.global_position + Vector3(0, 0, -100).rotated(Vector3.UP, giro)).y / 360.0)
+	var pulso := 1.0 + 0.25 * sin(Time.get_ticks_msec() / 230.0)
+	for b in _brilhos.values():
+		b.scale = Vector3.ONE * pulso
+
+
+## Um passo da caminhada. v é o comando: x para a direita, y para a frente.
+func passo(dt: float, v: Vector2) -> void:
+	if v.length() < 0.1:
+		_seguido = 0.0
+		_ritmo = move_toward(_ritmo, 0.0, 16.0 * dt)
+		_animar(0.0, dt)
+		return
+	_seguido += dt
+	# depois de um tempinho andando na rua ele aperta o passo
+	var alvo := v.length() * (5.0 if lugar == "rua" and _seguido > 1.0 else 3.3)
+	_ritmo = move_toward(_ritmo, alvo, 9.0 * dt)
+	var dir := Vector3(v.x, 0, -v.y).normalized().rotated(Vector3.UP, giro)
+	olhando = dir
+	var antes := pos
+	pos = _desviar(pos + dir * _ritmo * dt)
+	if lugar == "rua":  # a câmera vai virando junto nas curvas
+		giro -= signf(v.x) * maxf(0.0, absf(v.x) - 0.3) * 1.5 * dt
+	_animar(pos.distance_to(antes), dt)
+
+
+func _desviar(p: Vector3) -> Vector3:
+	if lugar == "rua":
+		p.x = clampf(p.x, -7.3, 7.3)
+		p.z = clampf(p.z, -(Quadra3D.FIM + 1.2), -(Quadra3D.INICIO - 1.2))
+	else:
+		var meia := 5.1 if lugar == "casa" else 5.6
+		p.x = clampf(p.x, -meia, meia)
+		p.z = clampf(p.z, 0.45, 4.4)
+	for r in _barreiras[lugar]:
+		var g: Rect2 = r.grow(RAIO)
+		if g.has_point(Vector2(p.x, p.z)):
+			var saidas := [[p.x - g.position.x, Vector3(g.position.x, 0, p.z)], [g.end.x - p.x, Vector3(g.end.x, 0, p.z)], [p.z - g.position.y, Vector3(p.x, 0, g.position.y)], [g.end.y - p.z, Vector3(p.x, 0, g.end.y)]]
+			saidas.sort_custom(func(a, b): return a[0] < b[0])
+			p = saidas[0][1]
+	return p
+
+
+func _altura() -> float:
+	return 0.16 if lugar == "rua" and absf(pos.x) > Rua3D.MEIA_PISTA else 0.0
+
+
+func _local(dir: Vector3) -> Vector3:
+	return dir.rotated(Vector3.UP, -giro)
+
+
+func _rotacao(dir: Vector3) -> String:
+	var l := _local(dir)
+	return ROTACOES[posmod(roundi(atan2(l.x, -l.z) / (PI / 4.0)), 8)]
+
+
+func _animar(andou: float, _dt: float) -> void:
+	_corpo.position = Vector3(pos.x, lerpf(_corpo.position.y, _altura(), 0.4), pos.z)
+	var r := _rotacao(olhando)
+	_figura.flip_h = false
+	if andou < 0.001:
+		Quadra3D.vestir(_figura, _tex("detetive", r))
+		return
+	_andado += andou
+	if r in ["east", "west"]:  # de lado há a caminhada completa
+		_figura.flip_h = r == "west"
+		Quadra3D.vestir(_figura, rua.lisa("personagens/detetive/anim/andar/%d" % (int(_andado / 0.2) % 8)))
+	else:
+		Quadra3D.vestir(_figura, _tex("detetive", "%s_%d" % [r, int(_andado / PASSO_FIGURA) % 4]))
+	if int(_andado / 0.75) != _pisada:
+		_pisada = int(_andado / 0.75)
+		Jogo.som("passo_molhado" if lugar == "rua" else "passo", -17.0)
+
+
+func _mover_gente(dt: float) -> void:
+	if lugar != "rua":
+		return
+	for p in _passeio:
+		var perto := Vector2(p["x"] - pos.x, -p["s"] - pos.z).length() < 1.5
+		if not perto:
+			p["s"] += p["dir"] * 1.25 * dt
+			p["and"] += 1.25 * dt
+			if p["s"] > p["ate"] or p["s"] < p["de"]:
+				p["dir"] *= -1.0
+		p["no"].position = Vector3(p["x"], 0.16, -p["s"])
+		var r := _rotacao(Vector3(0, 0, -p["dir"]))
+		Quadra3D.vestir(p["fig"], _tex(p["pasta"], r if perto else "%s_%d" % [r, int(p["and"] / PASSO_FIGURA) % 4]))
+	if _capuz.is_empty():
+		return
+	var c := _capuz
+	var falta := pos - (c["no"] as Node3D).position
+	falta.y = 0.0
+	if not c["foge"]:
+		Quadra3D.vestir(c["fig"], _tex("capuz", _rotacao(falta.normalized())))
+		if absf(falta.z) < 8.0 and jogando and Jogo.pode_agir():
+			c["foge"] = true
+			fase.capuz_viu()
+	else:
+		c["s"] -= 6.6 * dt
+		c["and"] += 6.6 * dt
+		c["no"].position = Vector3(c["x"], 0.02, -c["s"])
+		Quadra3D.vestir(c["fig"], _tex("capuz", "%s_%d" % [_rotacao(Vector3(0, 0, 1)), int(c["and"] / 0.5) % 4]))
+		if c["s"] < 60.0:
+			c["no"].queue_free()
+			_capuz = {}
+
+
+func _camera_para(k: float) -> void:
+	var olho: Vector3
+	var alvo: Vector3
+	if lugar == "rua":
+		var tras := Vector3(0, 0, 1).rotated(Vector3.UP, giro)
+		var dist := 4.5
+		# não atravessa as fachadas
+		if absf(tras.x) > 0.01:
+			dist = clampf((signf(tras.x) * 7.25 - pos.x) / tras.x, 1.7, 4.5)
+		olho = pos + tras * dist + Vector3(0, 2.0 + 0.9 * (1.0 - dist / 4.5), 0)
+		alvo = pos + Vector3(0, 1.35, 0) - tras * 1.2
+	else:
+		var meia := 2.7 if lugar == "casa" else 3.0
+		var x := clampf(pos.x, -meia, meia)
+		olho = Vector3(x, 2.0, minf(pos.z + 4.7, 7.2))
+		alvo = Vector3(x, 1.25, minf(pos.z, 2.6) - 1.0)
+	_olho = _olho.lerp(olho, k)
+	_alvo = _alvo.lerp(alvo, k)
+	_camera.look_at_from_position(_olho, _alvo, Vector3.UP)
+
+
+# ---------------------------------------------------------------- tela
+
+func _desenhar_chuva(ci: CanvasItem) -> void:
+	var agora := Time.get_ticks_msec() / 1000.0
+	for i in 40 if _leve else 90:
+		var prof := 0.4 + fmod(i * 0.381966, 0.6)
+		var y := fposmod(agora * (420.0 + 380.0 * prof) + i * 97.0, 400.0) - 20.0
+		var x := fposmod(i * 61.803 + y * -0.12 - giro * 420.0 * prof, 660.0) - 10.0
+		ci.draw_line(Vector2(x, y), Vector2(x - 1.6, y + 9.0 + 9.0 * prof), Color(0.72, 0.82, 1.0, 0.12 + 0.2 * prof), 1.0)
+
+
+func _texto(ci: CanvasItem, p: Vector2, txt: String, tam: int, c: Color, larg := -1.0, onde := HORIZONTAL_ALIGNMENT_LEFT) -> void:
+	var f := ThemeDB.fallback_font
+	ci.draw_string_outline(f, p, txt, onde, larg, tam, 5, Color(0.02, 0.03, 0.07, 0.95))
+	ci.draw_string(f, p, txt, onde, larg, tam, c)
+
+
+func _desenhar_tela(ci: CanvasItem) -> void:
+	if not jogando:
+		return
+	_texto(ci, Vector2(10, 62), "Pistas: %d de %d" % [fase.pistas.size(), Fase1.TOTAL], 11, Color(1.0, 0.88, 0.5))
+	if _toque:
+		_texto(ci, Vector2(10, 77), "FPS: %d" % Engine.get_frames_per_second(), 9, Color(0.75, 0.85, 0.95))
+	if _ocupado or not Jogo.pode_agir():
+		return
+	_seta(ci)
+	var p := ponto_perto()
+	var f := ThemeDB.fallback_font
+	if not p.is_empty():
+		var alvo: Vector3 = p["pos"] + Vector3(0, p.get("alto", 0.75), 0)
+		if not _camera.is_position_behind(alvo):
+			var txt: String = ("" if _toque else "E · ") + str(p["texto"])
+			var w := f.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x + 14.0
+			var q := _camera.unproject_position(alvo)
+			var r := Rect2(clampf(q.x - w / 2.0, 6.0, 634.0 - w), clampf(q.y - 20.0, 84.0, 250.0), w, 20)
+			ci.draw_rect(r, Color(0.03, 0.05, 0.09, 0.92))
+			ci.draw_rect(r, Color(1.0, 0.82, 0.4), false, 1.0)
+			ci.draw_string(f, r.position + Vector2(7, 14), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color.WHITE)
+	if _toque:
+		var b := _botao_agir()
+		ci.draw_rect(b, Color(0.1, 0.5, 0.52, 0.8) if not p.is_empty() else Color(0.04, 0.07, 0.11, 0.4))
+		ci.draw_rect(b, Color(0.4, 0.95, 0.9, 0.9 if not p.is_empty() else 0.35), false, 1.0)
+		_texto(ci, b.position + Vector2(0, 40), "INVESTIGAR", 13, Color(1, 1, 1, 1.0 if not p.is_empty() else 0.45), b.size.x, HORIZONTAL_ALIGNMENT_CENTER)
+		var c := _centro if _dedo_anda >= 0 else Vector2(70, 290)
+		ci.draw_circle(c, 40, Color(0.04, 0.07, 0.11, 0.35))
+		ci.draw_arc(c, 40, 0, TAU, 32, Color(0.4, 0.95, 0.9, 0.6), 1.5)
+		ci.draw_circle(c + Vector2(_manche.x, -_manche.y) * 30.0, 16, Color(0.4, 0.95, 0.9, 0.55))
+
+
+## Losango que aponta o próximo lugar, com a distância; some quando está perto.
+func _seta(ci: CanvasItem) -> void:
+	var alvo := fase.alvo(lugar)
+	if alvo == Vector3.INF:
+		return
+	var d := Vector2(alvo.x - pos.x, alvo.z - pos.z).length()
+	if d < 2.4:
+		return
+	var l := _camera.global_transform.affine_inverse() * (alvo + Vector3(0, 1.9, 0))
+	var q: Vector2
+	if l.z < -0.5:
+		q = _camera.unproject_position(alvo + Vector3(0, 1.9, 0))
+	else:
+		q = Vector2(-10.0 if l.x < 0.0 else 650.0, 170.0)
+	var fora := q.x < 20.0 or q.x > 620.0
+	q = Vector2(clampf(q.x, 20.0, 620.0), clampf(q.y, 90.0, 230.0))
+	var c := Color(1.0, 0.82, 0.35)
+	var pts := PackedVector2Array([q + Vector2(0, -7), q + Vector2(6, 0), q + Vector2(0, 7), q + Vector2(-6, 0)])
+	if fora:
+		var s := 1.0 if q.x > 320.0 else -1.0
+		pts = PackedVector2Array([q + Vector2(8 * s, 0), q + Vector2(-6 * s, -9), q + Vector2(-6 * s, 9)])
+	ci.draw_colored_polygon(pts, c)
+	_texto(ci, Vector2(clampf(q.x - 30.0, 2.0, 578.0), q.y + 21.0), "%d m" % int(d), 10, c, 60, HORIZONTAL_ALIGNMENT_CENTER)

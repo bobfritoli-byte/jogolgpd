@@ -25,7 +25,7 @@ func _ready() -> void:
 	var ids: Array = Jogo.casos.keys()
 	var feitos := ids.filter(func(c): return Jogo.melhores.has(c)).size()
 	var portas := [
-		["Modo História", "Uma investigação em fases, do primeiro vazamento ao culpado", "EM BREVE", "historia", Color(1.0, 0.5, 0.6), _historia],
+		["Modo História", "Ande pela cidade, procure pistas e siga o vazamento até o culpado", "PROTÓTIPO · FASE 1", "historia", Color(1.0, 0.5, 0.6), _historia],
 		["Academia", "Escolha um caso no quadro e aprenda a reconhecer cada golpe", "%d de %d resolvidos" % [feitos, ids.size()], "caso03", Color(0.4, 0.95, 0.9), _ir_casos],
 		["Perseguição", "Alcance o vazador, anote a placa e registre a ocorrência", "Ação rápida", "perseguicao", Color(1.0, 0.8, 0.35), _perseguir_3d],
 	]
@@ -82,12 +82,11 @@ func _porta(p: Array) -> Button:
 		b.add_theme_stylebox_override(estado, StyleBoxEmpty.new())
 	var foto: Texture2D = load("res://assets/menu/%s.png" % p[3])
 	var cor: Color = p[4]
-	var breve: bool = p[2] == "EM BREVE"
 	b.draw.connect(func():
 		var f := ThemeDB.fallback_font
 		var aceso := b.is_hovered() or b.has_focus()
 		b.draw_rect(Rect2(0, 0, 312, 86), Color(0.05, 0.08, 0.13, 0.96) if aceso else Color(0.03, 0.045, 0.08, 0.92))
-		b.draw_texture_rect(foto, Rect2(4, 4, 120, 78), false, Color(0.85, 0.82, 0.9) if breve else (Color.WHITE if aceso else Color(0.82, 0.82, 0.86)))
+		b.draw_texture_rect(foto, Rect2(4, 4, 120, 78), false, Color.WHITE if aceso else Color(0.82, 0.82, 0.86))
 		b.draw_rect(Rect2(124, 4, 2, 78), cor)
 		b.draw_rect(Rect2(0, 0, 312, 86), cor if aceso else Color(cor, 0.4), false, 2.0 if aceso else 1.0)
 		b.draw_string(f, Vector2(134, 24), p[0], HORIZONTAL_ALIGNMENT_LEFT, 172, 17, cor)
@@ -100,7 +99,8 @@ func _porta(p: Array) -> Button:
 
 
 func _historia() -> void:
-	_mostrar("Modo História", "Em breve!\n\nUma investigação em fases, em que cada pista leva à próxima.\n\nEnquanto isso, a Academia já tem %d casos abertos esperando um detetive." % Jogo.casos.size())
+	Jogo.som("blip")
+	Jogo.ir("res://cenas/Historia.tscn")
 
 
 func _fechar() -> void:

@@ -45,3 +45,17 @@ Esta pasta não altera o jogo atual: o `.gdignore` faz o Godot ignorá-la.
 
 ## Falta testar
 Desempenho em celular, volume dos passos e dificuldade da perseguição com jogadores de verdade.
+
+
+## Modo História: protótipo da Fase 1 ("A ligação que sabia tudo")
+
+3ª pessoa numa quadra em 3D, com dois interiores (casa da Dona Lourdes e agência da Previdência), 12 pistas e caderno.
+
+- `scripts/Historia.gd`: andar, câmera, toque, entrar nos lugares, salvar o progresso.
+- `scripts/Fase1.gd`: enredo, papéis, falas e o quadro "O que é real", com as fontes. Para mudar textos, é só aqui.
+- `scripts/Quadra3D.gd`: a quadra e as salas (aproveita `Rua3D.gd`).
+- `scripts/Documento.gd`: o papel em que se toca na linha suspeita.
+- `tools/preparar_historia.py`: gera as imagens de `assets/historia/`.
+- Alterados: `Titulo.gd` (a porta abre a fase) e `Dialogo.gd` (retratos novos).
+- Testar só este modo: `SO=historia godot --headless --path . res://tests/teste.tscn`
+- Para desfazer: volte `Titulo.gd` e `Dialogo.gd` e apague os arquivos novos acima, `cenas/Historia.tscn` e `assets/historia/`.

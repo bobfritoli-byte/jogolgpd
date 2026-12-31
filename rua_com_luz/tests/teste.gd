@@ -81,6 +81,11 @@ func _rodar() -> void:
 	get_tree().current_scene = vazio
 	reparent(get_tree().root)
 	jogo = get_tree().root.get_node("Jogo")
+	if OS.get_environment("SO") == "historia":  # só o Modo História
+		await historia()
+		print("RESULTADO: %d falha(s)" % falhas)
+		get_tree().quit(1 if falhas > 0 else 0)
+		return
 	var com_servidor := OS.get_environment("SERVIDOR") != ""
 	jogo.sair_participante()
 	get_tree().change_scene_to_file("res://cenas/Titulo.tscn")
@@ -228,6 +233,7 @@ func _rodar() -> void:
 	await telas(com_servidor)
 	await perseguicao()
 	await perseguicao_3d()
+	await historia()
 	print("RESULTADO: %d falha(s)" % falhas)
 	get_tree().quit(1 if falhas > 0 else 0)
 
@@ -609,3 +615,122 @@ func perseguicao_3d() -> void:
 		await aguardar(func(): return is_instance_valid(p._painel) and p._painel.is_inside_tree())
 	Perseguicao3D.escolha_leve = -1
 	ok(completas >= 2, "dá para anotar a placa na versão 3D (%d de 3)" % completas)
+
+
+## Anda até um ponto da lista pelo caminho livre, como uma pessoa faria.
+func caminhar(h: Historia, id: String) -> bool:
+	var alvo: Dictionary = {}
+	for p in h.pontos:
+		if p["id"] == id:
+			alvo = p
+	if alvo.is_empty():
+		return false
+	var g := AStarGrid2D.new()
+	var area := Rect2i(-30, -640, 60, 320) if h.lugar == "rua" else Rect2i(-24, 1, 48, 18)
+	g.region = area
+	g.cell_size = Vector2(0.25, 0.25)
+	g.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES
+	g.update()
+	var perto := Vector2i.ZERO
+	var nota := INF
+	var de := Vector2i(roundi(h.pos.x * 4.0), roundi(h.pos.z * 4.0))
+	for y in range(area.position.y, area.end.y):
+		for x in range(area.position.x, area.end.x):
+			var q := Vector3(x * 0.25, 0, y * 0.25)
+			if h._desviar(q).distance_to(q) > 0.01:
+				g.set_point_solid(Vector2i(x, y))
+	g.set_point_solid(de, false)
+	for y in range(area.position.y, area.end.y):
+		for x in range(area.position.x, area.end.x):
+			var d := Vector2(x * 0.25 - alvo["pos"].x, y * 0.25 - alvo["pos"].z).length()
+			if d < 1.6 and d < nota and not g.is_point_solid(Vector2i(x, y)) and not g.get_id_path(de, Vector2i(x, y)).is_empty():
+				nota = d
+				perto = Vector2i(x, y)
+	if nota == INF:
+		return false
+	for c in g.get_point_path(de, perto):
+		for i in 40:
+			var falta := Vector3(c.x, 0, c.y) - h.pos
+			falta.y = 0.0
+			if falta.length() < 0.12:
+				break
+			var l := falta.normalized().rotated(Vector3.UP, -h.giro)
+			h.passo(1.0 / 60.0, Vector2(l.x, -l.z) * minf(1.0, falta.length() * 3.0))
+			h.tempo += 1.0 / 60.0
+		h._mover_gente(1.0 / 60.0)
+	h._ritmo = 0.0
+	return h.ponto_perto().get("id", "") == id
+
+
+## Vai até o ponto e faz o que há para fazer, lendo o papel se abrir um.
+func investigar(h: Historia, id: String) -> void:
+	await aguardar(func(): return jogo.pode_agir() and not h._ocupado)
+	ok(caminhar(h, id), "história: chega até \"%s\" (%s)" % [id, h.lugar])
+	for p in h.pontos:  # se outro ponto estiver colado, ainda assim testa este
+		if p["id"] == id and h.ponto_perto().get("id", "") != id:
+			h.pos = p["pos"]
+	h.agir()
+	if Fase1.PAPEIS.has(id):
+		await aguardar(func(): return h.get_children().any(func(n): return n is Documento and n._fechar))
+		var doc: Documento = h.get_children().filter(func(n): return n is Documento)[0]
+		doc.marcar((int(Fase1.PAPEIS[id]["certa"]) + 1) % 4)
+		ok(not doc.resolvido, "história: linha errada não vale em %s" % id)
+		doc.marcar(int(Fase1.PAPEIS[id]["certa"]))
+		await esperar(3)
+		doc._sair()
+	await esperar(4)
+	await aguardar(func(): return jogo.pode_agir() and not h._ocupado)
+
+
+func historia() -> void:
+	for leve in 2:
+		Perseguicao3D.escolha_leve = leve
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(Historia.ARQ))
+		var h: Historia = await abrir_nova("Historia")
+		if h == null:
+			return
+		h.comecar()
+		await aguardar(func(): return jogo.pode_agir())
+		await investigar(h, "p_agencia")
+		ok(h.lugar == "rua", "história: a agência só abre na hora certa")
+		for id in ["tiao", "folheto", "cartaz"]:
+			await investigar(h, id)
+		await investigar(h, "p_casa")
+		ok(h.lugar == "casa", "história: entra na casa")
+		for id in ["lourdes", "bloco", "boleto", "foto", "remedio", "extrato"]:
+			await investigar(h, id)
+		ok(h.fase.etapa == Fase1.AGENCIA, "história: três papéis levam à agência")
+		await investigar(h, "sai")
+		await investigar(h, "p_agencia")
+		await investigar(h, "celia")
+		ok(h.fase.etapa == Fase1.PERMISSAO, "história: a atendente pede autorização")
+		await investigar(h, "mural")
+		await investigar(h, "sai")
+		if leve == 1:  # sai no meio e volta de onde parou
+			h._salvar()
+			h = await abrir_nova("Historia")
+			var cf := ConfigFile.new()
+			cf.load(Historia.ARQ)
+			h.comecar(cf)
+			await esperar(5)
+			ok(h.fase.etapa == Fase1.PERMISSAO and h.fase.pistas.size() == 9 and jogo.caderno.size() == 9, "história: continua de onde parou")
+		await investigar(h, "p_casa")
+		await investigar(h, "lourdes")
+		await investigar(h, "sai")
+		await investigar(h, "p_agencia")
+		await investigar(h, "celia")
+		for id in ["rascunho", "postit"]:
+			await investigar(h, id)
+		ok(h.fase.etapa == Fase1.VOLTAR, "história: o aviso e a senha fecham a agência")
+		await investigar(h, "sai")
+		caminhar(h, "folheto")
+		await aguardar(func(): return h.fase._largou and jogo.pode_agir())
+		await investigar(h, "cracha")
+		await investigar(h, "p_casa")
+		ok(caminhar(h, "lourdes"), "história: volta à Dona Lourdes")
+		h.agir()
+		await aguardar(func(): return h.fase.etapa == Fase1.FIM and is_instance_valid(h._painel))
+		ok(h.fase.pistas.size() == Fase1.TOTAL, "história: %d de %d pistas" % [h.fase.pistas.size(), Fase1.TOTAL])
+		print("     andando: %.0f s" % h.tempo)
+	Perseguicao3D.escolha_leve = -1
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(Historia.ARQ))
