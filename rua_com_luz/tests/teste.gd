@@ -550,6 +550,7 @@ func perseguicao_3d() -> void:
 	var completas := 0
 	for rodada in 4:
 		seed(300 + rodada)
+		Perseguicao3D.escolha_leve = rodada % 2  # metade das corridas no modo leve
 		var p: Perseguicao3D = await abrir_nova("Perseguicao3D")
 		if p == null:
 			return
@@ -564,6 +565,12 @@ func perseguicao_3d() -> void:
 				p.rua.acompanhar(p.s)
 		ok(p.acabou, "perseguição 3D %d termina (%.0f s, %d letras, %d de %d fichas, %d batidas, %.0f m)" % [rodada + 1, p.t, p.lidas, p.pegas, p.caidas, p.batidas, p.s])
 		ok(p.s + 200.0 < Rua3D.TOTAL, "a rua 3D não acaba antes")
+		if rodada % 2 == 1:
+			ok(p.s + 150.0 < p.rua._quarteiroes.size() * Rua3D.QUARTEIRAO, "modo leve: rua montada até o fim (%d quarteirões)" % p.rua._quarteiroes.size())
+			var pecas := 0
+			for q in p.rua._quarteiroes.values():
+				pecas = maxi(pecas, q.get_child_count())
+			ok(pecas <= 8, "modo leve: no máximo %d malhas por quarteirão" % pecas)
 		if rodada == 0:  # três dedos: vira, acelera e salta ao mesmo tempo
 			p.correndo = true
 			p.salto = -1.0
@@ -586,4 +593,5 @@ func perseguicao_3d() -> void:
 		if p.lidas == 7:
 			completas += 1
 		await aguardar(func(): return is_instance_valid(p._painel) and p._painel.is_inside_tree())
+	Perseguicao3D.escolha_leve = -1
 	ok(completas >= 2, "dá para anotar a placa na versão 3D (%d de 3)" % completas)

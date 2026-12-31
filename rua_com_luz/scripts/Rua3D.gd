@@ -22,6 +22,12 @@ var _mat := {}
 var _malha := {}
 var pocas: Array = []             # {s, x, rx, rz}: a perseguição usa para espirrar
 var _agua: ShaderMaterial
+## Modo leve, para celular e vídeo fraco: nenhuma luz calculada (ela já vem
+## pintada no atlas), nada de copiar a tela para o reflexo e cada quarteirão
+## fundido em poucas malhas. São umas 40 chamadas de desenho em vez de 1000.
+var leve := false
+var _soltas := {}                 # malha -> vértices prontos para fundir
+var _prontos := {}                # veículos já fundidos, para repetir
 
 
 func _init() -> void:
@@ -57,6 +63,8 @@ func quadro(s: float, x := 0.0, h := 0.0) -> Transform3D:
 
 ## Monta o que vem pela frente e apaga o que ficou para trás.
 func acompanhar(s: float) -> void:
+	if leve:
+		return  # no modo leve a rua toda é montada antes da largada
 	for k in range(maxi(0, int(s / QUARTEIRAO) - 1), int((s + VER) / QUARTEIRAO) + 1):
 		if not _quarteiroes.has(k) and (k + 1) * QUARTEIRAO < TOTAL:
 			_quarteiroes[k] = _montar(k)
@@ -69,6 +77,174 @@ func acompanhar(s: float) -> void:
 	_luzes = _luzes.filter(func(l): return is_instance_valid(l[0]) and not l[0].is_queued_for_deletion())
 	for l in _luzes:
 		l[0].visible = l[1] > s - 12.0 and l[1] < s + 62.0
+
+
+## Modo leve: monta um quarteirão por chamada. Devolve quanto já foi (0 a 1).
+func preparar(ate: float) -> float:
+	var total := mini(int(ate / QUARTEIRAO) + 1, int(TOTAL / QUARTEIRAO) - 1)
+	var k := _quarteiroes.size()
+	if k < total:
+		var no := _montar(k)
+		_quarteiroes[k] = fundir(no)
+		add_child(_quarteiroes[k])
+		no.free()
+	return minf(1.0, float(k + 1) / total)
+
+
+# ---------------------------------------------------------------- fusão
+
+## Vértices, normais e coordenadas de uma malha, sem índices.
+func _soltar(m: Mesh) -> Array:
+	if not _soltas.has(m):
+		var a := m.surface_get_arrays(0)
+		var v: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
+		var n: PackedVector3Array = a[Mesh.ARRAY_NORMAL]
+		var uv := PackedVector2Array()
+		if a[Mesh.ARRAY_TEX_UV] != null:
+			uv = a[Mesh.ARRAY_TEX_UV]
+		else:
+			uv.resize(v.size())
+		if a[Mesh.ARRAY_INDEX] != null:
+			var v2 := PackedVector3Array()
+			var n2 := PackedVector3Array()
+			var uv2 := PackedVector2Array()
+			for i in a[Mesh.ARRAY_INDEX]:
+				v2.append(v[i])
+				n2.append(n[i])
+				uv2.append(uv[i])
+			v = v2
+			n = n2
+			uv = uv2
+		_soltas[m] = [v, n, uv]
+	return _soltas[m]
+
+
+## Junta todas as peças de "no" numa malha por tipo de material.
+func fundir(no: Node3D) -> Node3D:
+	var lotes := {}
+	_colher(no, Transform3D.IDENTITY, lotes)
+	var junto := Node3D.new()
+	junto.transform = no.transform
+	for mat in lotes:
+		var l: Array = lotes[mat]
+		var arr := []
+		arr.resize(Mesh.ARRAY_MAX)
+		arr[Mesh.ARRAY_VERTEX] = l[0]
+		arr[Mesh.ARRAY_TEX_UV] = l[1]
+		arr[Mesh.ARRAY_COLOR] = l[2]
+		var malha := ArrayMesh.new()
+		malha.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+		var m := MeshInstance3D.new()
+		m.mesh = malha
+		m.material_override = mat
+		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		junto.add_child(m)
+	return junto
+
+
+func _colher(no: Node, t: Transform3D, lotes: Dictionary) -> void:
+	for f in no.get_children():
+		if not f is Node3D:
+			continue
+		var tf: Transform3D = t * f.transform
+		if f is MeshInstance3D and f.material_override != null:
+			_somar(f.mesh, f.material_override, tf, lotes)
+		_colher(f, tf, lotes)
+
+
+func _somar(malha: Mesh, mat: Material, t: Transform3D, lotes: Dictionary) -> void:
+	if mat == _mat.get("vidro"):
+		return
+	var a := _soltar(malha)
+	var destino: Material = mat
+	var c := Color.WHITE
+	var uv: PackedVector2Array = a[2]
+	var sombreia := false
+	if mat.has_meta("parte"):
+		destino = _final("atlas")
+		var r: Rect2 = Atlas3D.PARTES[mat.get_meta("parte")]
+		uv = Transform2D(0.0, r.size / Atlas3D.TAMANHO, 0.0, r.position / Atlas3D.TAMANHO) * uv
+	elif mat is StandardMaterial3D and mat.blend_mode == BaseMaterial3D.BLEND_MODE_ADD:
+		destino = _final("halo")
+		c = mat.albedo_color
+	elif mat is StandardMaterial3D and mat.albedo_texture == null:
+		destino = _final("cor")
+		c = mat.albedo_color
+		sombreia = mat.shading_mode != BaseMaterial3D.SHADING_MODE_UNSHADED
+	if not lotes.has(destino):
+		lotes[destino] = [PackedVector3Array(), PackedVector2Array(), PackedColorArray()]
+	var l: Array = lotes[destino]
+	l[0].append_array(t * (a[0] as PackedVector3Array))
+	l[1].append_array(uv)
+	var cores := PackedColorArray()
+	cores.resize(a[0].size())
+	if sombreia:  # mais clara em cima e de frente, para dar volume
+		var ns: PackedVector3Array = a[1]
+		for i in range(0, cores.size(), 3):
+			var n := (t.basis * ns[i]).normalized()
+			var f := 0.5 + 0.28 * maxf(n.y, 0.0) + 0.14 * absf(n.z)
+			var tom := Color(c.r * f * 0.94, c.g * f * 0.95, minf(1.0, c.b * f * 1.12))
+			cores[i] = tom
+			cores[i + 1] = tom
+			cores[i + 2] = tom
+	else:
+		cores.fill(c)
+	l[2].append_array(cores)
+
+
+func _final(tipo: String) -> StandardMaterial3D:
+	var id := "final_" + tipo
+	if not _mat.has(id):
+		var m: StandardMaterial3D
+		if tipo == "halo":
+			m = halo(Color.WHITE).duplicate()
+		else:
+			m = StandardMaterial3D.new()
+			m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		if tipo == "atlas":
+			var im: Image = load("res://assets/perseguicao3d/atlas.png").get_image()
+			if im.is_compressed():
+				im.decompress()
+			im.generate_mipmaps()
+			m.albedo_texture = ImageTexture.create_from_image(im)
+			m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST_WITH_MIPMAPS
+			m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+			m.alpha_scissor_threshold = 0.4
+		m.vertex_color_use_as_albedo = true
+		m.vertex_color_is_srgb = true
+		_mat[id] = m
+	return _mat[id]
+
+
+## Material de mentira: só marca qual pedaço do atlas a peça usa.
+func _parte(nome: String) -> StandardMaterial3D:
+	var id := "p_" + nome
+	if not _mat.has(id):
+		var m := StandardMaterial3D.new()
+		m.set_meta("parte", nome)
+		_mat[id] = m
+	return _mat[id]
+
+
+## Veículos e fichas no modo leve: monta uma vez, funde e depois só repete.
+func pronto(chave: String, fazer: Callable) -> Node3D:
+	if not leve:
+		return fazer.call()
+	if not _prontos.has(chave):
+		var no: Node3D = fazer.call()
+		_prontos[chave] = fundir(no)
+		no.free()
+	return _prontos[chave].duplicate()
+
+
+func _exit_tree() -> void:
+	for n in _prontos.values():
+		n.free()
+	_prontos.clear()
+
+
+func _tamanho(nome: String) -> Vector2:
+	return Atlas3D.PARTES[nome].size if leve else Vector2(_imagem(nome).get_size())
 
 
 # ---------------------------------------------------------------- materiais
@@ -171,8 +347,11 @@ func _piso(nome: String) -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
 	m.albedo_texture = ImageTexture.create_from_image(im)
 	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST_WITH_MIPMAPS_ANISOTROPIC
-	if nome == "torre":
+	if nome == "torre" or leve:
 		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		if nome != "torre":
+			m.albedo_color = Color(0.5, 0.5, 0.68) if nome == "asfalto" else Color(0.6, 0.58, 0.76)
+		m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST_WITH_MIPMAPS if leve else m.texture_filter
 	else:
 		m.roughness = 0.28 if nome == "asfalto" else 0.55  # molhado: devolve o brilho dos letreiros
 		m.metallic_specular = 0.9
@@ -236,6 +415,8 @@ func _peca(pai: Node3D, malha: Mesh, onde: Vector3, material: Material, giro: Ve
 
 
 func _luz(pai: Node3D, s: float, onde: Vector3, c: Color, raio: float, forca: float) -> void:
+	if leve:
+		return
 	var l := OmniLight3D.new()
 	l.light_color = c
 	l.omni_range = raio
@@ -309,7 +490,7 @@ func _transversal(no: Node3D, s: float, lado: float, rng: RandomNumberGenerator)
 ## Poça que espelha a rua. Olhando por cima da água, o que se vê nela é a cena
 ## virada em torno do horizonte: basta ler a tela do outro lado dessa linha.
 func _poca(no: Node3D, s: float, x: float, rng: RandomNumberGenerator) -> void:
-	if _agua == null:
+	if _agua == null and not leve:
 		var sh := Shader.new()
 		sh.code = """
 shader_type spatial;
@@ -345,9 +526,34 @@ void fragment() {
 		_agua.render_priority = -1  # por baixo dos brilhos
 	var tam := Vector2(rng.randi_range(5, 8) * 0.5, rng.randi_range(8, 13) * 0.5)
 	var t := quadro(s, x, 0.025)
-	var q := placa(no, tam, Vector3.ZERO, _agua)
+	var q := placa(no, tam, Vector3.ZERO, _poca_simples() if leve else _agua)
 	q.transform = Transform3D(t.basis * Basis(Vector3.RIGHT, -PI / 2.0), t.origin)
 	pocas.append({"s": s, "x": x, "rx": tam.x * 0.4, "rz": tam.y * 0.4})
+
+
+## Poça do modo leve: mancha azulada de beirada clara, sem ler a tela.
+func _poca_simples() -> StandardMaterial3D:
+	if not _mat.has("poca"):
+		var im := Image.create(96, 96, false, Image.FORMAT_RGBA8)
+		for py in 96:
+			for px in 96:
+				var p := Vector2(px - 47.5, py - 47.5) / 47.5
+				var a := p.angle()
+				var d := p.length() + sin(a * 3.0 + 1.0) * 0.09 + sin(a * 7.0) * 0.05
+				if d > 0.86:
+					continue
+				var beira := smoothstep(0.7, 0.8, d)
+				var brilho := 0.5 + 0.5 * sin(px * 0.33 + sin(py * 0.2) * 1.5)
+				im.set_pixel(px, py, Color(0.09, 0.11, 0.24).lerp(Color(0.2, 0.24, 0.42), maxf(beira, brilho * 0.35 * (1.0 - p.length()))))
+				im.set_pixel(px, py, Color(im.get_pixel(px, py), 0.85))
+		im.generate_mipmaps()
+		var m := StandardMaterial3D.new()
+		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		m.albedo_texture = ImageTexture.create_from_image(im)
+		m.render_priority = -1
+		_mat["poca"] = m
+	return _mat["poca"]
 
 
 ## Diz à água em que altura da tela está o horizonte (0 a 1, de cima para baixo).
@@ -357,7 +563,7 @@ func horizonte(y: float) -> void:
 
 
 func _largura(p: Array) -> float:
-	return (_imagem(p[0]).get_width() - p[1] * 2.0) / PX_POR_METRO
+	return (_tamanho(p[0]).x - p[1] * 2.0) / PX_POR_METRO
 
 
 func _chao(no: Node3D, de: float, ate: float, esquina: float) -> void:
@@ -403,14 +609,17 @@ func _de_frente(s: float, lado: float, x := PAREDE) -> Transform3D:
 
 
 func _predio(no: Node3D, p: Array, s: float, onde: Transform3D, rng: RandomNumberGenerator) -> void:
-	var tex := _imagem(p[0])
-	var tam := Vector2(tex.get_width(), tex.get_height()) / PX_POR_METRO
+	var px := _tamanho(p[0])
+	var tam := px / PX_POR_METRO
 	var larg := _largura(p)
 	var casa := Node3D.new()
 	casa.transform = onde
 	no.add_child(casa)
-	placa(casa, tam, Vector3(0, tam.y / 2.0, 0), _fachada(p[0], false))
-	placa(casa, tam, Vector3(0, tam.y / 2.0, 0.03), _fachada(p[0], true))
+	if leve:
+		placa(casa, tam, Vector3(0, tam.y / 2.0, 0), _parte(p[0]))
+	else:
+		placa(casa, tam, Vector3(0, tam.y / 2.0, 0), _fachada(p[0], false))
+		placa(casa, tam, Vector3(0, tam.y / 2.0, 0.03), _fachada(p[0], true))
 	var baixo: bool = p[0] in ["sobrados", "clinica"]
 	var parede := cor(Color(0.17, 0.15, 0.2))
 	var alto := tam.y - 1.6 if baixo else tam.y + rng.randi_range(0, 2) * 1.4
@@ -420,6 +629,17 @@ func _predio(no: Node3D, p: Array, s: float, onde: Transform3D, rng: RandomNumbe
 	if p.size() < 3:
 		return
 	var c: Color = p[3]
+	var y: float = (296.0 - p[6]) / PX_POR_METRO + 0.1
+	var x: float = (p[5] - (px.x - p[1] * 2.0) / 2.0) / PX_POR_METRO
+	var w: float = p[2].length() * p[4] * 0.66 / PX_POR_METRO * 1.25 + 0.3
+	if leve:
+		var alto_v: float = p[2].split(" ")[0].length() * 0.34 + 0.25
+		var canto := Vector3(larg / 2.0 - 0.5, y + 0.6 + alto_v / 2.0, 0.55)
+		placa(casa, Vector2(w, 0.62), Vector3(x, y, 0.3), _parte("h_" + p[0]))
+		for f in [-1.0, 1.0]:
+			placa(casa, Vector2(0.52, alto_v), canto + Vector3(f * 0.05, 0, 0), _parte("v_" + p[0]), Vector3(0, f * PI / 2.0, 0))
+		placa(casa, Vector2(3.4, 9.0), Vector3(x, -0.12, 5.2), halo(Color(c, 0.42)), Vector3(-PI / 2.0, 0, 0))
+		return
 	var letra := Label3D.new()
 	letra.text = p[2]
 	letra.font_size = 48
@@ -427,11 +647,8 @@ func _predio(no: Node3D, p: Array, s: float, onde: Transform3D, rng: RandomNumbe
 	letra.modulate = c.lerp(Color.WHITE, 0.35)
 	letra.outline_modulate = Color(c * 0.35, 1.0)
 	letra.outline_size = 14
-	var y: float = (296.0 - p[6]) / PX_POR_METRO + 0.1
-	var x: float = (p[5] - (tex.get_width() - p[1] * 2.0) / 2.0) / PX_POR_METRO
 	letra.position = Vector3(x, y, 0.32)
 	casa.add_child(letra)
-	var w: float = p[2].length() * p[4] * 0.66 / PX_POR_METRO * 1.25 + 0.3
 	caixa(casa, Vector3(snappedf(w, 0.1), 0.62, 0.16), Vector3(x, y, 0.2), cor(Color(0.03, 0.03, 0.06)))
 	placa(casa, Vector2(snappedf(w * 1.9, 0.1), 3.0), Vector3(x, y, 0.36), halo(Color(c, 0.4)))
 	# segundo letreiro, de lado, para ler de dentro da rua
@@ -471,7 +688,10 @@ func _poste(no: Node3D, s: float, lado: float) -> void:
 	caixa(p, Vector3(0.08, 0.08, 1.6), Vector3(0, 5.95, 0.75), cor(Color(0.12, 0.13, 0.17)))
 	caixa(p, Vector3(0.3, 0.08, 0.6), Vector3(0, 5.88, 1.4), cor(Color(1.0, 0.86, 0.6), 1.0))
 	var h := placa(p, Vector2(2.6, 2.6), Vector3(0, 5.8, 1.4), halo(Color(1.0, 0.75, 0.45, 0.45)))
-	h.material_override = _virado(Color(1.0, 0.75, 0.45, 0.45))
+	if leve:
+		h.basis = Basis(Vector3.UP, 0.0)  # sem girar para a câmera
+	else:
+		h.material_override = _virado(Color(1.0, 0.75, 0.45, 0.45))
 	placa(p, Vector2(5.0, 6.0), Vector3(0, -0.13, 2.6), halo(Color(1.0, 0.75, 0.45, 0.2)), Vector3(-PI / 2.0, 0, 0))
 
 

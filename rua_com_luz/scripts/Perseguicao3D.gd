@@ -6,6 +6,7 @@ extends Node
 ## pixel art, o que também a deixa leve.
 
 const DURACAO := 75.0
+const COMPRIMENTO := 2350.0      # maior distância possível, mais a vista
 const DIST_INICIAL := 26.0
 const DIST_MIN := 7.0
 const DIST_LER := 15.0
@@ -20,6 +21,8 @@ const ARQ := "user://perseguicao3d.cfg"
 
 ## Para o boletim saber a qual versão voltar em "Perseguir de novo".
 static var veio_daqui := false
+## Modo leve: -1 decide sozinho (ligado em tela de toque), 0 não, 1 sim.
+static var escolha_leve := -1
 
 signal terminou
 
@@ -68,6 +71,8 @@ var _fala_t := 0.0
 var _quieto := 0.0
 var _punho := false
 var _toque := false
+var _leve := false
+var _pronta := 1.0               # quanto da rua já foi montada, no modo leve
 var _dedos := {}                  # dedo -> botão que ele está segurando
 var _escorrega := 0.0
 var _fumacas: Array = []
@@ -82,6 +87,7 @@ func _ready() -> void:
 	Jogo.reiniciar()
 	placa = Perseguicao.sortear_placa()
 	_toque = DisplayServer.is_touchscreen_available()
+	_leve = _toque if escolha_leve < 0 else escolha_leve == 1
 	_montar()
 	_sons()
 	_posicionar(0.016)
@@ -122,8 +128,11 @@ func _montar() -> void:
 	ceu.environment = amb
 	_mundo.add_child(ceu)
 	rua = Rua3D.new()
+	rua.leve = _leve
 	_mundo.add_child(rua)
 	for i in 5:
+		if _leve:
+			_pronta = rua.preparar(COMPRIMENTO)
 		rua.acompanhar(s)
 
 	_det = Veiculos3D.moto(rua, false)
@@ -131,6 +140,9 @@ func _montar() -> void:
 	_mundo.add_child(_det["no"])
 	_mundo.add_child(_vaz["no"])
 	for m in [_det, _vaz]:
+		if _leve:  # farol desenhado no chão
+			rua.placa(m["no"], Vector2(5.5, 13.0), Vector3(0, 0.04, -7.2), rua.halo(Color(1.0, 0.9, 0.7, 0.36)), Vector3(-PI / 2.0, 0, 0))
+			continue
 		var f := SpotLight3D.new()
 		f.position = Vector3(0, 1.0, -0.9)
 		f.rotation.x = -0.13
@@ -142,14 +154,21 @@ func _montar() -> void:
 		f.light_color = Color(1.0, 0.93, 0.76)
 		m["corpo"].add_child(f)
 	_fumacas = [Veiculos3D.fumaca(_det["no"], Vector3(-0.27, 0.36, 0.15)), Veiculos3D.fumaca(_det["no"], Vector3(0.27, 0.36, 0.15))]
-	Veiculos3D.fumaca(_vaz["no"], Vector3(0.3, 0.45, 0.15))
+	if _leve:
+		for f in _fumacas:
+			f.amount = 7
+	else:
+		Veiculos3D.fumaca(_vaz["no"], Vector3(0.3, 0.45, 0.15))
 	for i in 3:
 		_espirros.append(Veiculos3D.espirro(_mundo))
+		if _leve:
+			_espirros[-1].amount = 26
 	_apoio = OmniLight3D.new()  # luz fraca da câmera, para as motos não sumirem
 	_apoio.omni_range = 13.0
 	_apoio.light_energy = 1.0
 	_apoio.light_specular = 0.0
 	_apoio.light_color = Color(0.75, 0.82, 1.0)
+	_apoio.visible = not _leve
 	_mundo.add_child(_apoio)
 	_camera = Camera3D.new()
 	_camera.near = 0.2
@@ -222,10 +241,19 @@ func _convidar() -> void:
 	if _toque:
 		teclas = "Deite o celular. À esquerda, os botões viram a moto; à direita, ACELERAR (segure) e SALTAR."
 	_janela("A FUGA DO VAZADOR · 3D (protótipo)", "Alguém saiu da Clínica Horizonte com uma mochila cheia de fichas de pacientes!\n\n• Cole atrás dele para ANOTAR A PLACA.\n• Passe por cima das fichas para recolher.\n• Desvie dos carros. Buracos e cavaletes dá para saltar.\n\n" + teclas,
-		[["Ligar a moto", comecar], ["Voltar", _voltar]])
+		[["Ligar a moto", comecar], ["Modo leve: %s" % ("ligado" if _leve else "desligado"), _trocar_leve], ["Voltar", _voltar]])
+
+
+## Recomeça a cena com ou sem o modo leve.
+func _trocar_leve() -> void:
+	escolha_leve = 0 if _leve else 1
+	Jogo.som("blip")
+	Jogo.ir("res://cenas/Perseguicao3D.tscn")
 
 
 func comecar() -> void:
+	while _pronta < 1.0:  # termina de montar a rua, se a pessoa foi mais rápida
+		_pronta = rua.preparar(COMPRIMENTO)
 	if correndo or acabou:
 		return
 	_painel.queue_free()
@@ -337,6 +365,8 @@ func _tecla(a: Key, b: Key) -> float:
 # ---------------------------------------------------------------- regras
 
 func _process(delta: float) -> void:
+	if _pronta < 1.0:
+		_pronta = rua.preparar(COMPRIMENTO)
 	delta = minf(delta, 0.05)
 	if correndo:
 		passo(delta, _lado(), _acelera())
@@ -403,13 +433,18 @@ func _vazador(dt: float) -> void:
 		_prox_ficha = randf_range(1.0, 1.6)
 		for i in 1 + randi() % 3:
 			caidas += 1
-			var no := Node3D.new()
-			rua.caixa(no, Vector3(0.42, 0.56, 0.02), Vector3.ZERO, rua.cor(Color(0.97, 0.96, 0.88), 1.0))
-			rua.caixa(no, Vector3(0.13, 0.13, 0.03), Vector3(-0.11, 0.18, 0), rua.cor(Color(0.85, 0.25, 0.3), 1.0))
-			for k in 3:
-				rua.caixa(no, Vector3(0.3, 0.03, 0.03), Vector3(0, 0.02 - k * 0.1, 0), rua.cor(Color(0.45, 0.5, 0.6), 1.0))
+			var no := rua.pronto("ficha", _fazer_ficha)
 			_mundo.add_child(no)
 			fichas.append({"s": vs - 1.4 - i * 1.6, "x": v_x, "x1": clampf(v_x + randf_range(-0.7, 0.7), -4.0, 4.0), "v": 9.0, "h": 1.5, "idade": 0.0, "giro": randf() * TAU, "no": no})
+
+
+func _fazer_ficha() -> Node3D:
+	var no := Node3D.new()
+	rua.caixa(no, Vector3(0.42, 0.56, 0.02), Vector3.ZERO, rua.cor(Color(0.97, 0.96, 0.88), 1.0))
+	rua.caixa(no, Vector3(0.13, 0.13, 0.03), Vector3(-0.11, 0.18, 0), rua.cor(Color(0.85, 0.25, 0.3), 1.0))
+	for k in 3:
+		rua.caixa(no, Vector3(0.3, 0.03, 0.03), Vector3(0, 0.02 - k * 0.1, 0), rua.cor(Color(0.45, 0.5, 0.6), 1.0))
+	return no
 
 
 func _chegada(o: Dictionary) -> float:
@@ -447,9 +482,19 @@ func _novo_obstaculo() -> void:
 			return
 	if juntas.size() > 2:
 		return
-	o["no"] = Veiculos3D.carro(rua, tipo) if carro else (Veiculos3D.buraco(rua) if tipo == "buraco" else Veiculos3D.cavalete(rua))
+	o["no"] = _fazer_obstaculo(tipo)
 	_mundo.add_child(o["no"])
 	obstaculos.append(o)
+
+
+func _fazer_obstaculo(tipo: String) -> Node3D:
+	match tipo:
+		"buraco":
+			return rua.pronto(tipo, func(): return Veiculos3D.buraco(rua))
+		"cavalete":
+			return rua.pronto(tipo, func(): return Veiculos3D.cavalete(rua))
+	var v := randi() % 6
+	return rua.pronto("%s%d" % [tipo, v % 3], func(): return Veiculos3D.carro(rua, tipo, v % 3))
 
 
 func _bater(o: Dictionary) -> void:
@@ -591,7 +636,7 @@ func _posicionar(delta: float) -> void:
 func _desenhar_chuva(ci: CanvasItem) -> void:
 	var agora := Time.get_ticks_msec() / 1000.0
 	var foco := Vector2(320, 105)
-	for i in 110:
+	for i in 45 if _leve else 110:
 		var fase := fposmod(agora * (0.9 + fmod(i * 0.37, 0.7)) + i * 0.618034, 1.0)
 		var dir := Vector2.from_angle(i * 2.39996)
 		var p := foco + dir * Vector2(1.0, 0.75) * (50.0 + 420.0 * fase * fase) + Vector2(0, 60.0 * fase)

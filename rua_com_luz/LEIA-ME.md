@@ -34,7 +34,7 @@ Esta pasta não altera o jogo atual: o `.gdignore` faz o Godot ignorá-la.
 - `scripts/Abertura.gd` (novo), `scripts/Cadastro.gd` e `scripts/Titulo.gd`: abertura
 - `scripts/Quarteirao.gd`, `Farmacia.gd` e `Veiculos.gd` (novos), `Investigacao.gd` e `casos/caso07.gd`: Caso 7
 - `cenas/` (nova pasta para copiar também), `scripts/Perseguicao.gd` e `scripts/Boletim.gd` (novos): a perseguição de moto e o boletim de ocorrência. Veja `perseguicao.mp4`
-- `scripts/Perseguicao3D.gd`, `Rua3D.gd` e `Veiculos3D.gd` (novos): protótipo 3D da perseguição, com teclado ou toque. As motos são desenhos de costas (`tools/preparar_motos3d.py`); carros, fumaça e poças são feitos em código
+- `scripts/Perseguicao3D.gd`, `Rua3D.gd` e `Veiculos3D.gd` (novos): protótipo 3D da perseguição, com teclado ou toque e um modo leve para celular (`tools/preparar_atlas3d.py`). As motos são desenhos de costas (`tools/preparar_motos3d.py`); carros, fumaça e poças são feitos em código
 - `scripts/Diretoria.gd` (novo) e `casos/caso11.gd`: Caso 11
 - `scripts/Interior.gd` (novo), `Agencia.gd`, `Administrativo.gd` e `SalaDPO.gd`: Caso 3
 - `scripts/Clinica.gd`, `scripts/Npc.gd` e `assets/cenario/clinica/`: recepção nova, com a salinha de TI e pacientes na espera

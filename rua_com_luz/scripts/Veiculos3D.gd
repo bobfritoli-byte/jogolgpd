@@ -165,13 +165,13 @@ static func _coluna(r: Rua3D, no: Node3D, a: Vector3, b: Vector3, material: Mate
 	m.basis = Basis.looking_at((b - a).normalized(), Vector3.RIGHT)
 
 
-static func carro(r: Rua3D, tipo: String) -> Node3D:
+static func carro(r: Rua3D, tipo: String, variante := -1) -> Node3D:
 	var no := Node3D.new()
 	_sombra(r, no, Vector2(2.2, 4.9))
 	var furgao := tipo == "carro_furgao"
 	var cores := {"carro_seda": [Color(0.6, 0.09, 0.12), Color(0.5, 0.53, 0.6), Color(0.13, 0.2, 0.42)],
 		"carro_furgao": [Color(0.2, 0.45, 0.44), Color(0.72, 0.7, 0.64)], "taxi": [Color(0.95, 0.52, 0.08)]}
-	var c: Color = cores[tipo][randi() % cores[tipo].size()]
+	var c: Color = cores[tipo][(variante if variante >= 0 else randi()) % cores[tipo].size()]
 	var lata := _tinta(c)
 	var escura := _tinta(c.darkened(0.45))
 	var vidro := _tinta(Color(0.07, 0.1, 0.17), 0.08)
