@@ -299,7 +299,7 @@ func comecar() -> void:
 func _voltar() -> void:
 	set_process(false)
 	Jogo.som("blip")
-	Jogo.ir("res://cenas/Titulo.tscn")
+	Jogo.ir("res://cenas/Casos.tscn")
 
 
 func _terminar(perdeu: bool) -> void:
@@ -332,7 +332,7 @@ func _terminar(perdeu: bool) -> void:
 	if perdidas > 0:
 		txt += "\nAs outras %d ficaram pela rua. Dado que vaza não volta." % perdidas
 	Jogo.som("anotar")
-	_janela("ELE ESCAPOU... POR ENQUANTO", txt, [["Ir ao escritório registrar o B.O.", _ir_boletim], ["Tentar de novo", _de_novo], ["Voltar ao início", _voltar]])
+	_janela("ELE ESCAPOU... POR ENQUANTO", txt, [["Ir ao escritório registrar o B.O.", _ir_boletim], ["Tentar de novo", _de_novo], ["Voltar ao quadro", _voltar]])
 	terminou.emit()
 
 

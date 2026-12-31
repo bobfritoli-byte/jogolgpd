@@ -245,13 +245,7 @@ func _convidar() -> void:
 	if _toque:
 		teclas = "Deite o celular. À esquerda, os botões viram a moto; à direita, ACELERAR (segure) e SALTAR."
 	_janela("A FUGA DO VAZADOR", "Alguém saiu da Clínica Horizonte com uma mochila cheia de fichas de pacientes!\n\n• Cole atrás dele para ANOTAR A PLACA.\n• Passe por cima das fichas para recolher.\n• Desvie dos carros. Buracos e cavaletes dá para saltar.\n\n" + teclas,
-		[["Ligar a moto", comecar], ["Modo leve: %s" % ("ligado" if _leve else "desligado"), _trocar_leve], ["Versão 2D", _ir_2d], ["Voltar", _voltar]])
-
-
-func _ir_2d() -> void:
-	veio_daqui = false
-	Jogo.som("blip")
-	Jogo.ir("res://cenas/Perseguicao.tscn")
+		[["Ligar a moto", comecar], ["Modo leve: %s" % ("ligado" if _leve else "desligado"), _trocar_leve], ["Voltar", _voltar]])
 
 
 ## Recomeça a cena com ou sem o modo leve.

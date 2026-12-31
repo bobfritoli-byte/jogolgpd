@@ -218,6 +218,11 @@ func continuar() -> void:
 
 func _registrar() -> void:
 	pronto = true
+	if not Perseguicao3D.veio_daqui:  # é o caso extra da Academia: leva carimbo
+		var extra: int = load("res://scripts/Casos.gd").EXTRA
+		var nota := int(round(100.0 * de_primeira / campos.size()))
+		Jogo.melhores[extra] = maxi(int(Jogo.melhores.get(extra, 0)), nota)
+		Jogo.salvar_participante()
 	_limpar()
 	Jogo.som("porta", 2.0)
 	Jogo.som("vitoria", -4.0)
@@ -234,7 +239,10 @@ func _registrar() -> void:
 	var b := _botao("Investigar o que aconteceu na clínica", _investigar)
 	Abertura.destacar(b)
 	_botao("Perseguir de novo", func(): Jogo.ir("res://cenas/Perseguicao%s.tscn" % ("3D" if Perseguicao3D.veio_daqui else "")))
-	_botao("Voltar ao início", func(): Jogo.ir("res://cenas/Titulo.tscn"))
+	if Perseguicao3D.veio_daqui:
+		_botao("Voltar ao início", func(): Jogo.ir("res://cenas/Titulo.tscn"))
+	else:
+		_botao("Voltar ao quadro da Academia", func(): Jogo.ir("res://cenas/Casos.tscn"))
 	b.grab_focus()
 
 

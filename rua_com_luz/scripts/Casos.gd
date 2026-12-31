@@ -14,8 +14,12 @@ const SINOPSES := {
 	10: "Lara liga chorando, e a voz é dela. Mas será que é ela mesmo?",
 	11: "O diretor-geral pede a planilha de pacientes por vídeo. O rosto é dele. O pedido, não.",
 }
-const TAM := Vector2(106, 104)
-const FOTO := Rect2(5, 5, 96, 60)
+## A perseguição 2D, que termina no boletim. Entra no quadro como caso extra:
+## tem carimbo, mas não conta no "x de 10".
+const EXTRA := 100
+const COLUNAS := 6
+const TAM := Vector2(94, 104)
+const FOTO := Rect2(5, 5, 84, 53)
 
 var escolhido := 0
 var _cartoes := {}
@@ -32,6 +36,7 @@ func _ready() -> void:
 	add_child(ui)
 	var cortica: Texture2D = load("res://assets/menu/cortica.png")
 	var ids := ordem()
+	ids.append(EXTRA)
 	var fundo := Control.new()
 	fundo.size = Vector2(640, 360)
 	fundo.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -44,6 +49,14 @@ func _ready() -> void:
 		for i in 6:  # sombra da moldura na cortiça
 			fundo.draw_rect(Rect2(17, 39 + i, 606, 1), Color(0, 0, 0, 0.3 - i * 0.05)))
 	ui.add_child(fundo)
+	var vago := _lugar(ids.size())  # bilhete no lugar do próximo caso
+	fundo.draw.connect(func():
+		fundo.draw_set_transform(vago + Vector2(14, 20), 0.07)
+		fundo.draw_rect(Rect2(2, 3, 62, 58), Color(0, 0, 0, 0.3))
+		fundo.draw_rect(Rect2(0, 0, 62, 58), Color(0.95, 0.85, 0.42))
+		fundo.draw_string(ThemeDB.fallback_font, Vector2(0, 22), "Próximo", HORIZONTAL_ALIGNMENT_CENTER, 62, 11, Color(0.25, 0.2, 0.1))
+		fundo.draw_string(ThemeDB.fallback_font, Vector2(0, 47), "caso?", HORIZONTAL_ALIGNMENT_CENTER, 62, 15, Color(0.7, 0.12, 0.15))
+		fundo.draw_set_transform(Vector2.ZERO))
 
 	for i in ids.size():
 		_cartao(ui, ids[i], i)
@@ -52,7 +65,7 @@ func _ready() -> void:
 	fios.size = Vector2(640, 360)
 	fios.draw.connect(func():
 		for i in ids.size() - 1:
-			if i % 5 == 4:
+			if i % COLUNAS == COLUNAS - 1:
 				continue  # um fio por fileira, para não riscar os títulos
 			var a := _alfinete(i)
 			var b := _alfinete(i + 1)
@@ -76,8 +89,8 @@ func _ready() -> void:
 
 	var topo := _texto(ui, "ACADEMIA", 17, Vector2(12, 3), Color(0.55, 0.95, 0.92))
 	topo.size.x = 200
-	var feitos := ids.filter(func(c): return Jogo.melhores.has(c)).size()
-	var prog := _texto(ui, "%d de %d casos resolvidos" % [feitos, ids.size()], 12, Vector2(428, 7), Color(1, 0.85, 0.35))
+	var feitos := ordem().filter(func(c): return Jogo.melhores.has(c)).size()
+	var prog := _texto(ui, "%d de %d casos resolvidos" % [feitos, ordem().size()], 12, Vector2(428, 7), Color(1, 0.85, 0.35))
 	prog.size.x = 200
 	prog.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 
@@ -115,7 +128,7 @@ static func ordem() -> Array:
 
 
 func _lugar(i: int) -> Vector2:
-	return Vector2(27 + (i % 5) * 120, 46 + (i / 5) * 115 + [0, 5, 1, 6, 2][i % 5])
+	return Vector2(20 + (i % COLUNAS) * 101.5, 46 + (i / COLUNAS) * 115 + [0, 5, 1, 6, 2, 4][i % COLUNAS])
 
 
 func _alfinete(i: int) -> Vector2:
@@ -137,12 +150,13 @@ func _cartao(pai: Node, c: int, i: int) -> void:
 	b.position = _lugar(i)
 	b.size = TAM
 	b.pivot_offset = Vector2(TAM.x / 2.0, 3)
-	b.rotation = [-0.035, 0.03, -0.015, 0.04, -0.03, 0.03, -0.03, 0.02, -0.035, 0.03][i % 10]
+	b.rotation = [-0.03, 0.025, -0.015, 0.035, -0.03, 0.02, 0.03, -0.025, 0.02, -0.03, 0.03, 0.0][i % 12]
 	for estado in ["normal", "hover", "pressed", "focus", "disabled"]:
 		b.add_theme_stylebox_override(estado, StyleBoxEmpty.new())
 	var foto: Texture2D = null
-	if ResourceLoader.exists("res://assets/menu/caso%02d.png" % c):
-		foto = load("res://assets/menu/caso%02d.png" % c)
+	var arquivo := "res://assets/menu/extra.png" if c == EXTRA else "res://assets/menu/caso%02d.png" % c
+	if ResourceLoader.exists(arquivo):
+		foto = load(arquivo)
 	b.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	b.draw.connect(func(): _desenhar_cartao(b, c, i, foto))
 	b.focus_entered.connect(escolher.bind(c))
@@ -165,11 +179,12 @@ func _desenhar_cartao(b: Button, c: int, i: int, foto: Texture2D) -> void:
 	if foto:
 		b.draw_texture_rect(foto, FOTO, false)
 	b.draw_rect(FOTO, Color(0, 0, 0, 0.35), false, 1.0)
-	b.draw_rect(Rect2(5, 53, 17, 12), Color(0.75, 0.13, 0.17))
-	b.draw_string(f, Vector2(5, 63), str(i + 1), HORIZONTAL_ALIGNMENT_CENTER, 17, 10, Color.WHITE)
-	b.draw_multiline_string(f, Vector2(4, 78), str(Jogo.casos[c]["nome"]), HORIZONTAL_ALIGNMENT_CENTER, TAM.x - 8, 10, 2, Color(0.12, 0.13, 0.22))
+	var w := 36.0 if c == EXTRA else 17.0
+	b.draw_rect(Rect2(5, 46, w, 12), Color(0.85, 0.5, 0.05) if c == EXTRA else Color(0.75, 0.13, 0.17))
+	b.draw_string(f, Vector2(5, 56), "EXTRA" if c == EXTRA else str(i + 1), HORIZONTAL_ALIGNMENT_CENTER, w, 10, Color.WHITE)
+	b.draw_multiline_string(f, Vector2(3, 72), "A Fuga do Vazador" if c == EXTRA else str(Jogo.casos[c]["nome"]), HORIZONTAL_ALIGNMENT_CENTER, TAM.x - 6, 10, 2, Color(0.12, 0.13, 0.22))
 	if Jogo.melhores.has(c):
-		b.draw_set_transform(Vector2(53, 38), -0.24)
+		b.draw_set_transform(Vector2(47, 33), -0.24)
 		b.draw_rect(Rect2(-43, -11, 86, 20), Color(0.95, 0.93, 0.88, 0.78))
 		b.draw_rect(Rect2(-43, -11, 86, 20), Color(0.78, 0.1, 0.15), false, 2.0)
 		b.draw_string(f, Vector2(-43, 4), "RESOLVIDO", HORIZONTAL_ALIGNMENT_CENTER, 86, 13, Color(0.78, 0.1, 0.15))
@@ -183,9 +198,13 @@ func escolher(c: int) -> void:
 		return
 	escolhido = c
 	_escolhido_em = Time.get_ticks_msec()
-	var d: Dictionary = Jogo.casos[c]
-	_det_titulo.text = d["titulo"]
-	_det_texto.text = str(SINOPSES.get(c, d.get("foco", "")))
+	if c == EXTRA:
+		_det_titulo.text = "Caso extra · A Fuga do Vazador"
+		_det_texto.text = "Persiga o vazador de moto pela rua, anote a placa e registre o boletim de ocorrência."
+	else:
+		var d: Dictionary = Jogo.casos[c]
+		_det_titulo.text = d["titulo"]
+		_det_texto.text = str(SINOPSES.get(c, d.get("foco", "")))
 	if Jogo.melhores.has(c):
 		_det_texto.text += "  Sua melhor nota: %d." % int(Jogo.melhores[c])
 	_abrir.text = "Rever o caso" if Jogo.melhores.has(c) else "Investigar"
@@ -196,6 +215,10 @@ func escolher(c: int) -> void:
 func _jogar(c: int) -> void:
 	Jogo.som("blip")
 	Jogo.ambiente(-4.0)
+	if c == EXTRA:
+		Perseguicao3D.veio_daqui = false
+		Jogo.ir("res://cenas/Perseguicao.tscn")
+		return
 	Jogo.caso = c
 	Jogo.reiniciar()
 	Jogo.ir(Jogo.dados_caso()["inicio"])

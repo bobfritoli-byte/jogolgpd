@@ -424,7 +424,7 @@ func telas(com_servidor: bool) -> void:
 	jogo.ir("res://cenas/Casos.tscn")
 	var casos := await esperar_cena("Casos")
 	ok(casos != null, "quadro da Academia abre")
-	ok(casos._cartoes.size() == 10 and jogo.casos[2]["titulo"].begins_with("Caso 1 ·") and jogo.casos[11]["titulo"].begins_with("Caso 10 ·"), "dez casos, numerados de 1 a 10")
+	ok(casos._cartoes.size() == 11 and jogo.casos[2]["titulo"].begins_with("Caso 1 ·") and jogo.casos[11]["titulo"].begins_with("Caso 10 ·"), "dez casos, numerados de 1 a 10, mais o extra")
 	ok(jogo.casos[2]["titulo_servidor"].begins_with("Caso 2 ·"), "o servidor recebe o título de sempre")
 	for c in jogo.casos:
 		ok(casos.SINOPSES.has(c) and ResourceLoader.exists("res://assets/menu/caso%02d.png" % c), "caso %d tem foto e sinopse" % c)
@@ -527,6 +527,7 @@ func perseguicao() -> void:
 			b.responder(c["c"])
 			b.continuar()
 		ok(b.pronto and b.de_primeira == 0, "B.O. registrado")
+		ok(jogo.melhores.has(100), "o caso extra ganha carimbo")
 
 
 ## Piloto da versão 3D: [lado, acelera].

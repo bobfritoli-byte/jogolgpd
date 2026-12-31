@@ -103,6 +103,7 @@ im.save(S / "caso10.png")
 
 for c in (3, 5, 7, 8, 11):
     Image.open(O / f"r{c}.png").convert("RGB").resize((W, H), Image.BOX).save(S / f"caso{c:02d}.png")
+Image.open(O / "extra.png").convert("RGB").resize((W, H), Image.BOX).save(S / "extra.png")
 for n in ("historia", "perseguicao"):
     im = Image.open(O / f"{n}.png").convert("RGB").resize((216, 140), Image.BOX)
     im.point(lambda v: min(255, round(v * (1.6 if n == "historia" else 1.15)))).save(S / f"{n}.png")
