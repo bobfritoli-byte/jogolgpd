@@ -682,7 +682,31 @@ func investigar(h: Historia, id: String) -> void:
 	await aguardar(func(): return jogo.pode_agir() and not h._ocupado)
 
 
+## Mede quanto o pé apoiado sai do lugar enquanto o corpo anda.
+func pes_no_chao() -> void:
+	for vel in [0.9, 1.9, 4.0]:
+		var b := Boneco3D.criar("detetive")
+		get_tree().current_scene.add_child(b)
+		var passos := [0]
+		b.pisou.connect(func(): passos[0] += 1)
+		var pior := 0.0
+		var antes := [Vector3.ZERO, Vector3.ZERO]
+		for i in 360:
+			b.position.z -= vel / 60.0
+			b.mover(1.0 / 60.0, vel, Vector3(0, 0, -1))
+			for l in 2:
+				var pe: Vector3 = b._esq.global_transform * b._esq.get_bone_global_pose(Boneco3D.PE_E if l == 0 else Boneco3D.PE_D).origin
+				var p := fposmod(b.fase + 0.5 * l, 1.0)
+				if i > 90 and p > 0.06 and p < 0.24:  # apoio pleno
+					pior = maxf(pior, absf(pe.z - antes[l].z))
+				antes[l] = pe
+		ok(pior < 0.004, "andar a %.1f m/s: o pé apoiado sai %.1f mm por quadro (o corpo anda %.0f mm)" % [vel, pior * 1000.0, vel / 60.0 * 1000.0])
+		ok(passos[0] > 8, "andar a %.1f m/s: %d pisadas em 6 s" % [vel, passos[0]])
+		b.queue_free()
+
+
 func historia() -> void:
+	pes_no_chao()
 	for leve in 2:
 		Perseguicao3D.escolha_leve = leve
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(Historia.ARQ))

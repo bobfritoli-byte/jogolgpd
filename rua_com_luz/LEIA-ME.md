@@ -54,6 +54,7 @@ Desempenho em celular, volume dos passos e dificuldade da perseguição com joga
 - `scripts/Historia.gd`: andar, câmera, toque, entrar nos lugares, salvar o progresso.
 - `scripts/Fase1.gd`: enredo, papéis, falas e o quadro "O que é real", com as fontes. Para mudar textos, é só aqui.
 - `scripts/Quadra3D.gd`: a quadra e as salas (aproveita `Rua3D.gd`).
+- `scripts/Boneco3D.gd`: as pessoas, em 3D de poucos polígonos; andar, correr, sentar e agachar são calculados. Cores e cabelo de cada um ficam em `TIPOS`.
 - `scripts/Documento.gd`: o papel em que se toca na linha suspeita.
 - `tools/preparar_historia.py`: gera as imagens de `assets/historia/`.
 - Alterados: `Titulo.gd` (a porta abre a fase) e `Dialogo.gd` (retratos novos).

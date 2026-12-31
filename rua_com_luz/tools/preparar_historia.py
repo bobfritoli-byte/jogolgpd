@@ -1,8 +1,7 @@
 """Desenhos do Modo História (uso: python3 tools/preparar_historia.py).
 
-- passos: as rotações do PixelLab não têm caminhada de frente nem de costas; os
-  quadros são montados levantando uma perna de cada vez.
-- pessoas: Célia, os pedestres e a Dona Lourdes, a partir das figuras do jogo.
+- rostos: recortes em pixel art colados na cabeça dos bonecos 3D.
+- retratos: Célia, Tião e Dona Lourdes, a partir das figuras do jogo.
 - objetos: papéis e pequenas coisas para encontrar.
 """
 import colorsys, math, pathlib
@@ -12,28 +11,6 @@ R = pathlib.Path(__file__).resolve().parent.parent / "assets"
 P = R / "personagens"
 S = R / "historia"
 S.mkdir(exist_ok=True)
-DIRS = ["south", "south-east", "east", "north-east", "north", "north-west", "west", "south-west"]
-
-
-def passos(im):
-    x0, y0, x1, y1 = im.getbbox()
-    corte = y1 - 13
-    pernas = im.crop((0, corte, im.width, y1))
-    corpo = im.crop((0, 0, im.width, corte))
-    base = pernas.crop((0, 6, im.width, 13)).getbbox()
-    meio = (base[0] + base[2]) // 2 if base else im.width // 2
-    quadros = []
-    for k in range(4):
-        q = Image.new("RGBA", im.size)
-        for lado in (0, 1):
-            caixa = (0, 0, meio, 13) if lado == 0 else (meio, 0, im.width, 13)
-            perna = pernas.crop(caixa)
-            sobe = 3 if k == lado * 2 else 0
-            q.alpha_composite(perna, (caixa[0], corte - sobe))
-        desce = 0 if k % 2 else 1
-        q.alpha_composite(corpo.crop((0, 0, im.width, corte - desce)), (0, desce))
-        quadros.append(q)
-    return quadros
 
 
 def trocar(im, regra):
@@ -74,18 +51,30 @@ def pedestre_b(x, y, h, s, v):
     return h, s, v
 
 
-def folha(d, pasta, im):
-    pasta.mkdir(parents=True, exist_ok=True)
-    im.save(pasta / f"{d}.png")
-    for i, q in enumerate(passos(im)):
-        q.save(pasta / f"{d}_{i}.png")
-
-
-for d in DIRS:
-    folha(d, S / "detetive", Image.open(P / "detetive" / f"{d}.png").convert("RGBA"))
-    folha(d, S / "capuz", Image.open(P / "golpista" / f"{d}.png").convert("RGBA"))
-    folha(d, S / "pedestre_a", trocar(Image.open(P / "recepcionista" / f"{d}.png").convert("RGBA"), pedestre_a))
-    folha(d, S / "pedestre_b", trocar(Image.open(P / "informante" / f"{d}.png").convert("RGBA"), pedestre_b))
+# Rostos dos bonecos 3D (Boneco3D.gd): recorte da figura de frente, sem o contorno.
+ROSTOS = {
+    "detetive": ("personagens/detetive/south", (25, 7, 34, 17), None),
+    "capuz": ("personagens/golpista/south", (26, 7, 34, 16), None),
+    "celia": ("personagens/juliana/south", (26, 7, 35, 17), celia),
+    "lourdes": ("cenario/clinica/paciente_senhora", (25, 7, 35, 18), None),
+    "tiao": ("cenario/clinica/paciente_rapaz", (25, 7, 36, 17), None),
+    "pedestre_a": ("personagens/recepcionista/south", (25, 8, 35, 19), pedestre_a),
+    "pedestre_b": ("personagens/informante/south", (26, 10, 37, 21), pedestre_b),
+}
+(S / "rosto").mkdir(exist_ok=True)
+for nome, (arq, corte, regra) in ROSTOS.items():
+    im = Image.open(R / f"{arq}.png").convert("RGBA")
+    im = (trocar(im, regra) if regra else im).crop(corte)
+    px = im.load()
+    pele = max(im.getcolors(9999), key=lambda c: c[0] if c[1][3] and max(c[1][:3]) > 110 and c[1][0] > c[1][2] else 0)[1]
+    if nome == "capuz":
+        pele = (16, 12, 20, 255)
+    for y in range(im.height):
+        for x in range(im.width):
+            borda = x in (0, im.width - 1) or y >= im.height - 2
+            if px[x, y][3] < 128 or (borda and max(px[x, y][:3]) < 60):
+                px[x, y] = pele
+    im.save(S / "rosto" / f"{nome}.png")
 cel = trocar(Image.open(P / "juliana" / "south.png").convert("RGBA"), celia)
 cel.save(S / "celia.png")
 C = R / "cenario" / "clinica"

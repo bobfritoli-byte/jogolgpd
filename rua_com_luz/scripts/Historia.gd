@@ -7,8 +7,8 @@ extends Node
 const ARQ := "user://historia.cfg"
 const RAIO := 0.32
 const ALCANCE := 1.75
-const PASSO_FIGURA := 0.34
-const ROTACOES := ["north", "north-east", "east", "south-east", "south", "south-west", "west", "north-west"]
+const ANDAR := 1.9
+const CORRER := 4.0
 
 signal chegou(lugar: String)
 
@@ -29,17 +29,15 @@ var _barreiras := {}
 var _mundo: SubViewport
 var _amb: Environment
 var _camera: Camera3D
-var _figura: Sprite3D
+var boneco: Boneco3D
 var _corpo: Node3D
 var _tela: CanvasLayer
 var _painel: PanelContainer
 var _chuva: CanvasLayer
 var _olho := Vector3.ZERO
 var _alvo := Vector3.ZERO
-var _andado := 0.0
-var _seguido := 0.0
 var _ritmo := 0.0
-var _pisada := 0
+var _gente := {}                  # id do ponto -> boneco
 var _toque := false
 var _leve := false
 var _dedo_anda := -1
@@ -50,6 +48,7 @@ var _passeio: Array = []          # pedestres: {no, pasta, x, s, de, ate, dir}
 var _capuz := {}
 var _brilhos := {}
 var _ocupado := false
+var _andando_so := false          # indo sozinho até alguém
 
 
 class HudHistoria extends Hud:
@@ -111,7 +110,9 @@ func _montar() -> void:
 
 	_corpo = Node3D.new()
 	_mundo.add_child(_corpo)
-	_figura = rua.figura(_corpo, _tex("detetive", "north"), Vector3.ZERO, true)
+	boneco = Boneco3D.criar("detetive")
+	boneco.pisou.connect(func(): Jogo.som("passo_molhado" if lugar == "rua" else "passo", -15.0 if _ritmo > 2.5 else -18.0))
+	_corpo.add_child(boneco)
 	rua.sombra(_corpo, 1.1)
 	_camera = Camera3D.new()
 	_camera.near = 0.1
@@ -142,8 +143,10 @@ func _montar() -> void:
 	hud.add_child(sair)
 
 
-func _tex(quem: String, qual: String) -> ImageTexture:
-	return rua.lisa("historia/%s/%s" % [quem, qual])
+func _boneco(pai: Node3D, quem: String) -> Boneco3D:
+	var b := Boneco3D.criar(quem)
+	pai.add_child(b)
+	return b
 
 
 func _enfeitar_rua() -> void:
@@ -153,13 +156,12 @@ func _enfeitar_rua() -> void:
 	var banco := rua.figura(rua, rua.lisa("historia/banco"), Vector3(7.15, 0.16, -107.0))
 	banco.rotation.y = -PI / 2.0
 	_barreiras["rua"].append(Rect2(6.7, -108.1, 0.9, 2.2))
-	rua.figura(rua, rua.lisa("historia/tiao"), Vector3(6.95, 0.16, -107.0), true)
 	rua.figura(rua, rua.lisa("historia/lixeira"), Vector3(5.4, 0.16, -114.0), true)
 	for p in [["pedestre_a", -6.7, 100.0, 86.0, 120.0, 1.0], ["pedestre_b", 6.2, 142.0, 112.0, 151.0, -1.0]]:
 		var no := Node3D.new()
 		rua.add_child(no)
 		rua.sombra(no, 0.9)
-		_passeio.append({"no": no, "fig": rua.figura(no, _tex(p[0], "south"), Vector3.ZERO, true), "pasta": p[0], "x": p[1], "s": p[2], "de": p[3], "ate": p[4], "dir": p[5], "and": 0.0})
+		_passeio.append({"no": no, "fig": _boneco(no, p[0]), "x": p[1], "s": p[2], "de": p[3], "ate": p[4], "dir": p[5]})
 
 
 # ---------------------------------------------------------------- começo
@@ -167,9 +169,9 @@ func _enfeitar_rua() -> void:
 func _convidar() -> void:
 	var guardado := ConfigFile.new()
 	var tem := guardado.load(ARQ) == OK and int(guardado.get_value("fase1", "etapa", 0)) in range(1, Fase1.FIM)
-	var teclas := "Andar: WASD ou setas · Olhar em volta: arraste o mouse · Investigar: E · Caderno: Tab"
+	var teclas := "Andar: WASD ou setas · Correr: segure Shift · Olhar em volta: arraste o mouse · Investigar: E · Caderno: Tab"
 	if _toque:
-		teclas = "Deite o celular. Polegar esquerdo anda, arraste do lado direito para olhar em volta e toque em INVESTIGAR."
+		teclas = "Deite o celular. Polegar esquerdo: um pouco anda, até o fim corre. Arraste do lado direito para olhar em volta e toque em INVESTIGAR."
 	var botoes := [["Continuar", comecar.bind(guardado)], ["Começar do início", comecar]] if tem else [["Começar", comecar]]
 	botoes += [["Modo leve: %s" % ("ligado" if _leve else "desligado"), func():
 		Perseguicao3D.escolha_leve = 0 if _leve else 1
@@ -290,8 +292,12 @@ func _colocar(novo: String, onde: Vector3, olha: Vector3) -> void:
 	_amb.fog_enabled = novo == "rua"
 	_amb.background_color = Color(0.045, 0.045, 0.11) if novo == "rua" else Color(0.03, 0.025, 0.04)
 	Jogo.ambiente(-6.0 if novo == "rua" else -20.0)
+	_ritmo = 0.0
+	_corpo.position = Vector3(pos.x, _altura(), pos.z)
+	boneco.encarar(olhando)
+	boneco.mover(0.0, 0.0)
+	boneco.tingir(Color(1.0, 1.0, 1.1) if novo == "rua" else (Color(1.0, 0.93, 0.84) if novo == "casa" else Color(0.96, 0.98, 1.0)))
 	_camera_para(1.0)
-	_animar(0.0, 0.0)
 
 
 func _ao_chegar() -> void:
@@ -307,11 +313,21 @@ func refazer_pontos() -> void:
 	for b in _brilhos.values():
 		b.queue_free()
 	_brilhos.clear()
+	_gente.clear()
 	pontos = fase.pontos(lugar)
 	var pai: Node3D = rua if lugar == "rua" else _salas[lugar]
 	for p in pontos:
 		p["no"] = null
-		if p.has("img"):
+		if p.has("boneco"):
+			var b := _boneco(pai, p["boneco"])
+			b.position = p["pos"]
+			b.sentado = p.get("sentado", false)
+			b.encarar(p.get("vira", Vector3(0, 0, 1)))
+			b.tingir(Color(1.0, 1.0, 1.1) if lugar == "rua" else (Color(1.0, 0.93, 0.84) if lugar == "casa" else Color(0.96, 0.98, 1.0)))
+			b.mover(0.0, 0.0)
+			p["no"] = b
+			_gente[p["id"]] = b
+		elif p.has("img"):
 			p["no"] = rua.figura(pai, rua.lisa("historia/" + p["img"]), p["pos"], true)
 		if p.get("item", false) and not fase.pistas.has(p["id"]):
 			_brilhos[p["id"]] = rua.placa(pai, Vector2(0.9, 0.9), p["pos"] + Vector3(0, 0.2, 0.1), rua._virado(Color(1.0, 0.85, 0.4, 0.75)))
@@ -338,7 +354,7 @@ func agir() -> void:
 		return
 	_soltar_dedos()
 	if p.has("ao_lado"):  # não fica na frente de quem está falando
-		pos = p["ao_lado"]
+		await _ir_ate(p["ao_lado"])
 	var dir: Vector3 = p["pos"] - pos
 	dir.y = 0.0
 	if dir.length() > 0.05:
@@ -349,17 +365,41 @@ func agir() -> void:
 		_salvar()
 
 
-## Tira a lupa, se abaixa e abre o papel. Devolve quando a pessoa fecha.
+## Dá os passos que faltam até um ponto, antes de uma conversa.
+func _ir_ate(onde: Vector3) -> void:
+	_ocupado = true
+	_andando_so = true
+	Jogo.bloquear()
+	for i in 90:
+		var falta := onde - pos
+		falta.y = 0.0
+		if falta.length() < 0.08 or not is_inside_tree():
+			break
+		var dt := minf(get_process_delta_time(), 0.05)
+		olhando = falta.normalized()
+		var antes := pos
+		pos = _desviar(pos + olhando * minf(ANDAR * dt, falta.length()))
+		boneco.mover(dt, pos.distance_to(antes) / maxf(dt, 0.0001), olhando)
+		_corpo.position = Vector3(pos.x, _altura(), pos.z)
+		await get_tree().process_frame
+	pos = onde
+	_corpo.position = Vector3(pos.x, _altura(), pos.z)
+	Jogo.liberar()
+	_andando_so = false
+	_ocupado = false
+
+
+## Se abaixa (ou estende a mão) e abre o papel. Devolve quando a pessoa fecha.
 func examinar(id: String) -> void:
 	var ja: bool = fase.pistas.has(id)
 	if not ja:
 		Jogo.bloquear()
 		_ocupado = true
-		_figura.flip_h = _local(olhando).x < 0.0
-		for i in 9:
-			Quadra3D.vestir(_figura, rua.lisa("personagens/detetive/anim/examinar/%d" % i))
-			await get_tree().create_timer(0.075).timeout
-		_figura.flip_h = false
+		var alto: float = pontos.filter(func(p): return p["id"] == id)[0]["pos"].y
+		var gesto := "abaixado" if alto < 0.5 else "alcance"  # no chão agacha, na mesa estende a mão
+		await create_tween().tween_property(boneco, gesto, 1.0, 0.4).set_trans(Tween.TRANS_SINE).finished
+		await get_tree().create_timer(0.35).timeout
+		create_tween().tween_property(boneco, gesto, 0.0, 0.45).set_trans(Tween.TRANS_SINE)
 		_ocupado = false
 		Jogo.liberar()
 	var doc := Documento.new()
@@ -404,7 +444,7 @@ func por_capuz(s: float, x: float) -> void:
 	var no := Node3D.new()
 	rua.add_child(no)
 	rua.sombra(no, 0.9)
-	_capuz = {"no": no, "fig": rua.figura(no, _tex("capuz", "south"), Vector3.ZERO, true), "x": x, "s": s, "foge": false, "and": 0.0}
+	_capuz = {"no": no, "fig": _boneco(no, "capuz"), "x": x, "s": s, "foge": false, "v": 0.0}
 	no.position = Vector3(x, 0.02, -s)
 
 
@@ -471,8 +511,9 @@ func _process(delta: float) -> void:
 	else:
 		if not Jogo.pode_agir():
 			_soltar_dedos()
-		if not _ocupado:
-			_animar(0.0, delta)
+		_ritmo = move_toward(_ritmo, 0.0, 14.0 * delta)
+		if not _andando_so:
+			boneco.mover(delta, 0.0, olhando)
 	_mover_gente(delta)
 	_camera_para(1.0 - exp(-7.0 * delta))
 	if lugar == "rua":
@@ -484,23 +525,23 @@ func _process(delta: float) -> void:
 
 
 ## Um passo da caminhada. v é o comando: x para a direita, y para a frente.
-func passo(dt: float, v: Vector2) -> void:
-	if v.length() < 0.1:
-		_seguido = 0.0
-		_ritmo = move_toward(_ritmo, 0.0, 16.0 * dt)
-		_animar(0.0, dt)
-		return
-	_seguido += dt
-	# depois de um tempinho andando na rua ele aperta o passo
-	var alvo := v.length() * (5.0 if lugar == "rua" and _seguido > 1.0 else 3.3)
-	_ritmo = move_toward(_ritmo, alvo, 9.0 * dt)
-	var dir := Vector3(v.x, 0, -v.y).normalized().rotated(Vector3.UP, giro)
-	olhando = dir
+func passo(dt: float, v: Vector2, corre := false) -> void:
+	corre = lugar == "rua" and (corre or Input.is_physical_key_pressed(KEY_SHIFT) or (_toque and v.length() > 0.93))
+	var alvo := 0.0
+	if v.length() >= 0.1:
+		olhando = Vector3(v.x, 0, -v.y).normalized().rotated(Vector3.UP, giro)
+		alvo = CORRER if corre else ANDAR * clampf(v.length() * 1.15, 0.45, 1.0)
+		# primeiro o corpo vira, depois ganha velocidade
+		alvo *= clampf(boneco.alinhado(olhando) * 1.4, 0.12, 1.0)
+		if lugar == "rua":  # a câmera vai virando junto nas curvas
+			giro -= signf(v.x) * maxf(0.0, absf(v.x) - 0.3) * (1.6 if corre else 1.1) * dt
+	_ritmo = move_toward(_ritmo, alvo, (9.0 if alvo > _ritmo else 14.0) * dt)
 	var antes := pos
-	pos = _desviar(pos + dir * _ritmo * dt)
-	if lugar == "rua":  # a câmera vai virando junto nas curvas
-		giro -= signf(v.x) * maxf(0.0, absf(v.x) - 0.3) * 1.5 * dt
-	_animar(pos.distance_to(antes), dt)
+	if _ritmo > 0.01:
+		pos = _desviar(pos + olhando * _ritmo * dt)
+	# anima pela distância andada de fato: encostado na parede, ele para
+	boneco.mover(dt, pos.distance_to(antes) / maxf(dt, 0.0001), olhando)
+	_corpo.position = Vector3(pos.x, move_toward(_corpo.position.y, _altura(), 0.9 * dt), pos.z)
 
 
 func _desviar(p: Vector3) -> Vector3:
@@ -524,61 +565,41 @@ func _altura() -> float:
 	return 0.16 if lugar == "rua" and absf(pos.x) > Rua3D.MEIA_PISTA else 0.0
 
 
-func _local(dir: Vector3) -> Vector3:
-	return dir.rotated(Vector3.UP, -giro)
-
-
-func _rotacao(dir: Vector3) -> String:
-	var l := _local(dir)
-	return ROTACOES[posmod(roundi(atan2(l.x, -l.z) / (PI / 4.0)), 8)]
-
-
-func _animar(andou: float, _dt: float) -> void:
-	_corpo.position = Vector3(pos.x, lerpf(_corpo.position.y, _altura(), 0.4), pos.z)
-	var r := _rotacao(olhando)
-	_figura.flip_h = false
-	if andou < 0.001:
-		Quadra3D.vestir(_figura, _tex("detetive", r))
-		return
-	_andado += andou
-	if r in ["east", "west"]:  # de lado há a caminhada completa
-		_figura.flip_h = r == "west"
-		Quadra3D.vestir(_figura, rua.lisa("personagens/detetive/anim/andar/%d" % (int(_andado / 0.2) % 8)))
-	else:
-		Quadra3D.vestir(_figura, _tex("detetive", "%s_%d" % [r, int(_andado / PASSO_FIGURA) % 4]))
-	if int(_andado / 0.75) != _pisada:
-		_pisada = int(_andado / 0.75)
-		Jogo.som("passo_molhado" if lugar == "rua" else "passo", -17.0)
-
-
 func _mover_gente(dt: float) -> void:
+	var quem: String = Jogo.dialogo._nome.text if Jogo.dialogo.visible else ""
+	boneco.falando = quem == "Detetive"
+	var cara := pos + Vector3(0, 1.6 + _altura(), 0)
+	for id in _gente:  # quem está perto acompanha o detetive com os olhos
+		var b: Boneco3D = _gente[id]
+		b.alvo_olhar = cara if b.global_position.distance_to(pos) < 5.0 else Vector3.INF
+		b.falando = quem != "" and quem != "Detetive" and quem != "Narrador"
+		b.mover(dt, 0.0)
 	if lugar != "rua":
 		return
 	for p in _passeio:
 		var perto := Vector2(p["x"] - pos.x, -p["s"] - pos.z).length() < 1.5
 		if not perto:
-			p["s"] += p["dir"] * 1.25 * dt
-			p["and"] += 1.25 * dt
+			p["s"] += p["dir"] * 1.35 * dt
 			if p["s"] > p["ate"] or p["s"] < p["de"]:
 				p["dir"] *= -1.0
 		p["no"].position = Vector3(p["x"], 0.16, -p["s"])
-		var r := _rotacao(Vector3(0, 0, -p["dir"]))
-		Quadra3D.vestir(p["fig"], _tex(p["pasta"], r if perto else "%s_%d" % [r, int(p["and"] / PASSO_FIGURA) % 4]))
+		p["fig"].alvo_olhar = cara if perto else Vector3.INF
+		p["fig"].mover(dt, 0.0 if perto else 1.35, Vector3(0, 0, -p["dir"]))
 	if _capuz.is_empty():
 		return
 	var c := _capuz
-	var falta := pos - (c["no"] as Node3D).position
+	var falta: Vector3 = pos - (c["no"] as Node3D).position
 	falta.y = 0.0
 	if not c["foge"]:
-		Quadra3D.vestir(c["fig"], _tex("capuz", _rotacao(falta.normalized())))
+		c["fig"].mover(dt, 0.0, falta.normalized())
 		if absf(falta.z) < 8.0 and jogando and Jogo.pode_agir():
 			c["foge"] = true
 			fase.capuz_viu()
 	else:
-		c["s"] -= 6.6 * dt
-		c["and"] += 6.6 * dt
+		c["v"] = move_toward(c["v"], 5.4, 9.0 * dt)
+		c["s"] -= c["v"] * dt
 		c["no"].position = Vector3(c["x"], 0.02, -c["s"])
-		Quadra3D.vestir(c["fig"], _tex("capuz", "%s_%d" % [_rotacao(Vector3(0, 0, 1)), int(c["and"] / 0.5) % 4]))
+		c["fig"].mover(dt, c["v"], Vector3(0, 0, 1))
 		if c["s"] < 60.0:
 			c["no"].queue_free()
 			_capuz = {}
@@ -589,17 +610,17 @@ func _camera_para(k: float) -> void:
 	var alvo: Vector3
 	if lugar == "rua":
 		var tras := Vector3(0, 0, 1).rotated(Vector3.UP, giro)
-		var dist := 4.5
+		var dist := 3.8
 		# não atravessa as fachadas
 		if absf(tras.x) > 0.01:
-			dist = clampf((signf(tras.x) * 7.25 - pos.x) / tras.x, 1.7, 4.5)
-		olho = pos + tras * dist + Vector3(0, 2.0 + 0.9 * (1.0 - dist / 4.5), 0)
+			dist = clampf((signf(tras.x) * 7.25 - pos.x) / tras.x, 1.6, 3.8)
+		olho = pos + tras * dist + Vector3(0, 2.0 + 0.9 * (1.0 - dist / 3.8), 0)
 		alvo = pos + Vector3(0, 1.35, 0) - tras * 1.2
 	else:
 		var meia := 2.7 if lugar == "casa" else 3.0
 		var x := clampf(pos.x, -meia, meia)
-		olho = Vector3(x, 2.0, minf(pos.z + 4.7, 7.2))
-		alvo = Vector3(x, 1.25, minf(pos.z, 2.6) - 1.0)
+		olho = Vector3(x, 2.25, minf(pos.z + 4.2, 7.2))
+		alvo = Vector3(x, 1.1, minf(pos.z, 2.6) - 0.8)
 	_olho = _olho.lerp(olho, k)
 	_alvo = _alvo.lerp(alvo, k)
 	_camera.look_at_from_position(_olho, _alvo, Vector3.UP)

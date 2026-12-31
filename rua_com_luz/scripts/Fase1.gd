@@ -132,9 +132,9 @@ func alvo(lugar: String) -> Vector3:
 	return LOURDES if lugar == "casa" else CELIA
 
 
-const LOURDES := Vector3(-1.5, 0.0, 1.72)
+const LOURDES := Vector3(-1.5, 0.0, 1.45)
 const CELIA := Vector3(1.9, 0.0, 1.9)
-const CRACHA := Vector3(2.4, 0.05, -111.0)
+const CRACHA := Vector3(0.9, 0.05, -108.6)
 var _largou := false
 
 
@@ -145,7 +145,7 @@ func pontos(lugar: String) -> Array:
 			l = [
 				{"id": "p_casa", "pos": h.rua.portas["sobrados"], "texto": "Entrar na casa", "acao": h.entrar.bind("casa"), "alto": 1.7},
 				{"id": "p_agencia", "pos": h.rua.portas["cambio"], "texto": "Entrar na agência", "acao": _porta_agencia, "alto": 1.7},
-				{"id": "tiao", "pos": Vector3(6.9, 0.16, -107.0), "texto": "Falar com o Tião", "acao": _tiao, "alto": 1.5, "raio": 2.0},
+				{"id": "tiao", "boneco": "tiao", "sentado": true, "vira": Vector3(-1, 0, 0), "pos": Vector3(6.95, 0.12, -107.0), "texto": "Falar com o Tião", "acao": _tiao, "alto": 1.5, "raio": 2.0},
 				_papel("folheto", Vector3(-5.9, 0.18, -112.5), "Ver o folheto"),
 				_papel("cartaz", Vector3(-5.24, 1.15, -120.2), "Ler o cartaz"),
 				_olhar(Vector3(4.35, 0.5, -87.0), "Olhar a moto", ["Minha moto. Molhada, velha e teimosa. Somos dois."]),
@@ -157,7 +157,7 @@ func pontos(lugar: String) -> Array:
 		"casa":
 			l = [
 				{"id": "sai", "pos": Vector3(-4.5, 0, 0.3), "texto": "Sair para a rua", "acao": h.entrar.bind("rua"), "alto": 2.0},
-				{"id": "lourdes", "img": "lourdes", "pos": LOURDES + Vector3(0, 0.12, 0), "texto": "Falar com a Dona Lourdes", "acao": _lourdes, "ao_lado": Vector3(-2.75, 0, 2.1), "alto": 1.75, "raio": 1.9},
+				{"id": "lourdes", "boneco": "lourdes", "sentado": true, "pos": LOURDES, "texto": "Falar com a Dona Lourdes", "acao": _lourdes, "ao_lado": Vector3(-2.75, 0, 2.1), "alto": 1.75, "raio": 1.9},
 			]
 			if etapa >= CASA:
 				l += [
@@ -170,7 +170,7 @@ func pontos(lugar: String) -> Array:
 		"agencia":
 			l = [
 				{"id": "sai", "pos": Vector3(5.2, 0, 0.3), "texto": "Sair para a rua", "acao": h.entrar.bind("rua"), "alto": 2.0},
-				{"id": "celia", "img": "celia", "pos": Vector3(1.9, 0.3, 0.75), "texto": "Falar com a atendente", "acao": _celia, "ao_lado": Vector3(0.9, 0, 2.3), "alto": 2.0, "raio": 2.4},
+				{"id": "celia", "boneco": "celia", "pos": Vector3(1.9, 0.3, 0.75), "texto": "Falar com a atendente", "acao": _celia, "ao_lado": Vector3(0.9, 0, 2.3), "alto": 2.0, "raio": 2.4},
 				_papel("mural", Vector3(-1.5, 1.45, 0.12), "Ler o mural"),
 			]
 			if etapa >= AVISO:
@@ -235,7 +235,7 @@ func abertura() -> void:
 
 func entrou(lugar: String) -> void:
 	if lugar == "rua" and etapa == VOLTAR and not _largou:
-		h.por_capuz(112.0, 2.4)
+		h.por_capuz(109.0, 0.9)
 
 
 func capuz_viu() -> void:

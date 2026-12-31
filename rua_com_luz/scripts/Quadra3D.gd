@@ -222,7 +222,8 @@ func casa(lista: Array) -> Node3D:
 	movel(no, "cenario/escritorio/cabide", -3.4, 0.5, lista)
 	movel(no, "cenario/escritorio/estante", 2.2, 0.55, lista)
 	movel(no, "cenario/diretoria/aparador", 4.3, 0.6, lista)
-	movel(no, "cenario/escritorio/poltrona", -1.5, 1.5, lista, 0.9)
+	_poltrona(no, Vector3(-1.5, 0, 1.4))
+	lista.append(Rect2(-2.1, 0.0, 1.2, 2.0))
 	movel(no, "cenario/clinica/mesinha", 0.1, 1.55, lista, 0.5)
 	movel(no, "cenario/clinica/planta", 5.0, 1.9, lista, 0.4)
 	figura(no, lisa("historia/telefone"), Vector3(0.0, 0.66, 1.58))
@@ -231,6 +232,23 @@ func casa(lista: Array) -> Node3D:
 	for h in [[Vector3(-1.5, 2.2, 1.7), 5.2, 0.34], [Vector3(-0.4, 0.05, 2.4), 7.0, 0.22]]:
 		placa(no, Vector2(h[1], h[1]), h[0], halo(Color(1.0, 0.68, 0.32, h[2])), Vector3(0.0 if h[0].y > 1.0 else -PI / 2.0, 0, 0))
 	return no
+
+
+## Poltrona em blocos, para alguém sentar de verdade. As faces já vêm sombreadas.
+func _poltrona(no: Node3D, onde: Vector3) -> void:
+	var p := Node3D.new()
+	var couro := Color(0.62, 0.33, 0.2)
+	for b in [[Vector3(0.7, 0.34, 0.72), Vector3(0, 0.23, 0.04), 1.0], [Vector3(0.94, 0.8, 0.2), Vector3(0, 0.68, -0.36), 1.0], [Vector3(0.78, 0.18, 0.24), Vector3(0, 1.12, -0.36), 1.12],
+			[Vector3(0.19, 0.58, 0.82), Vector3(-0.42, 0.35, 0.02), 0.86], [Vector3(0.19, 0.58, 0.82), Vector3(0.42, 0.35, 0.02), 0.86], [Vector3(0.23, 0.1, 0.86), Vector3(-0.42, 0.67, 0.02), 1.15], [Vector3(0.23, 0.1, 0.86), Vector3(0.42, 0.67, 0.02), 1.15]]:
+		var c: Color = couro * float(b[2])
+		c.a = 1.0
+		caixa(p, b[0], b[1], cor(c))
+	var f := fundir(p)
+	p.free()
+	f.position = onde
+	no.add_child(f)
+	var s := sombra(no, 1.7)
+	s.position = onde + Vector3(0, 0.025, 0)
 
 
 ## O salão da agência da previdência.
