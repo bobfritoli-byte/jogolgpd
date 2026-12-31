@@ -245,59 +245,8 @@ static func carro(r: Rua3D, tipo: String, variante := -1) -> Node3D:
 	return no
 
 
-## Sedã prata do Rodgers, estacionado: lanternas que dobram para o lado, rodas
-## escuras e dois escapamentos. Sem marca, e a placa é inventada.
-const PLACA_DO_CRIADOR := Vector3(0, 0.755, 2.405)
-
-
-static func seda_prata(r: Rua3D) -> Node3D:
-	var no := Node3D.new()
-	_sombra(r, no, Vector2(2.3, 5.2))
-	var lata := _tinta(Color(0.4, 0.42, 0.46), 0.25)
-	var escura := _tinta(Color(0.24, 0.26, 0.29))
-	var vidro := _tinta(Color(0.07, 0.1, 0.17), 0.08)
-	var cromo := _tinta(Color(0.78, 0.8, 0.86), 0.15)
-	var preto := r.cor(Color(0.04, 0.04, 0.06))
-	var rubro := r.cor(Color(0.72, 0.05, 0.07), 0.55)
-	# lateral de baixo, ombro, vidros e teto
-	_casca(r, no, "prata_baixo", [[-2.38, 0.34, 0.6, 0.6, 0.66], [-2.25, 0.24, 0.62, 0.78, 0.82], [-1.6, 0.21, 0.63, 0.86, 0.91], [1.6, 0.21, 0.66, 0.86, 0.92], [2.24, 0.25, 0.66, 0.8, 0.87], [2.4, 0.34, 0.64, 0.72, 0.8]], lata)
-	_casca(r, no, "prata_ombro", [[-2.36, 0.58, 0.68, 0.66, 0.6], [-2.1, 0.61, 0.79, 0.84, 0.74], [-1.0, 0.63, 0.93, 0.91, 0.8], [0.6, 0.65, 0.97, 0.92, 0.82], [1.7, 0.66, 1.03, 0.92, 0.79], [2.26, 0.65, 1.04, 0.87, 0.75], [2.39, 0.63, 0.94, 0.8, 0.72]], lata)
-	_casca(r, no, "prata_saia", [[-2.0, 0.19, 0.33, 0.87, 0.895], [2.05, 0.19, 0.33, 0.87, 0.895]], escura)
-	_casca(r, no, "prata_vidros", [[-1.12, 0.9, 0.93, 0.76, 0.76], [-0.25, 0.92, 1.41, 0.78, 0.6], [0.75, 0.95, 1.43, 0.78, 0.6], [1.35, 0.98, 1.22, 0.76, 0.66], [1.8, 1.0, 1.04, 0.73, 0.71]], vidro)
-	_casca(r, no, "prata_teto", [[-0.36, 1.36, 1.39, 0.62, 0.59], [-0.1, 1.4, 1.47, 0.63, 0.55], [0.6, 1.42, 1.48, 0.63, 0.55], [1.0, 1.34, 1.39, 0.64, 0.6]], lata)
-	for l in [-1.0, 1.0]:
-		_coluna(r, no, Vector3(l * 0.77, 0.93, -1.08), Vector3(l * 0.61, 1.4, -0.27), lata)
-		_coluna(r, no, Vector3(l * 0.79, 0.95, 0.3), Vector3(l * 0.62, 1.42, 0.3), preto)
-		_coluna(r, no, Vector3(l * 0.74, 1.03, 1.78), Vector3(l * 0.62, 1.38, 0.98), lata)
-		_coluna(r, no, Vector3(l * 0.795, 0.955, -0.95), Vector3(l * 0.77, 1.03, 1.6), cromo)
-		for z in [-0.72, 0.3, 1.18]:
-			r.caixa(no, Vector3(0.012, 0.56, 0.014), Vector3(l * 0.905, 0.62, z), preto)
-		for z in [0.12, 1.02]:
-			r.caixa(no, Vector3(0.03, 0.035, 0.19), Vector3(l * 0.875, 0.83, z), cromo)
-		r.caixa(no, Vector3(0.2, 0.13, 0.1), Vector3(l * 0.95, 1.02, -0.72), preto)
-		# lanterna: um pedaço atrás e outro na lateral
-		r.caixa(no, Vector3(0.36, 0.17, 0.05), Vector3(l * 0.63, 0.85, 2.375), rubro, Vector3(-0.12, l * 0.1, 0))
-		r.caixa(no, Vector3(0.05, 0.16, 0.3), Vector3(l * 0.815, 0.86, 2.2), rubro, Vector3(0, l * 0.12, l * 0.3))
-		r.caixa(no, Vector3(0.12, 0.06, 0.055), Vector3(l * 0.53, 0.84, 2.385), r.cor(Color(0.85, 0.85, 0.88), 0.5), Vector3(-0.12, l * 0.1, 0))
-		r.placa(no, Vector2(0.9, 0.6), Vector3(l * 0.63, 0.85, 2.44), r.halo(Color(1.0, 0.12, 0.1, 0.16)))
-		r.caixa(no, Vector3(0.36, 0.13, 0.05), Vector3(l * 0.62, 0.62, -2.33), r.cor(Color(0.8, 0.84, 0.92), 0.35), Vector3(0, -l * 0.35, 0))
-		r.caixa(no, Vector3(0.24, 0.04, 0.04), Vector3(l * 0.58, 0.42, 2.41), rubro)
-		r.cilindro(no, 0.05, 0.16, Vector3(l * 0.52, 0.27, 2.36), cromo, Vector3(PI / 2.0, 0, 0))
-		r.cilindro(no, 0.036, 0.17, Vector3(l * 0.52, 0.27, 2.36), preto, Vector3(PI / 2.0, 0, 0))
-		for z in [-1.42, 1.4]:
-			r.cilindro(no, 0.4, 0.05, Vector3(l * 0.9, 0.36, z), preto, Vector3(0, 0, PI / 2.0))
-			r.cilindro(no, 0.34, 0.22, Vector3(l * 0.83, 0.34, z), r.cor(Color(0.07, 0.07, 0.09)), Vector3(0, 0, PI / 2.0))
-			r.cilindro(no, 0.235, 0.235, Vector3(l * 0.83, 0.34, z), r.cor(Color(0.13, 0.13, 0.16)), Vector3(0, 0, PI / 2.0))
-			for k in 5:  # raios da roda
-				r.caixa(no, Vector3(0.24, 0.04, 0.2), Vector3(l * 0.835, 0.34 + sin(k * TAU / 5.0) * 0.11, z + cos(k * TAU / 5.0) * 0.11), r.cor(Color(0.24, 0.25, 0.29)), Vector3(-k * TAU / 5.0, 0, 0))
-	r.caixa(no, Vector3(1.5, 0.018, 0.02), Vector3(0, 1.03, 1.86), preto)  # tampa da mala
-	r.caixa(no, Vector3(0.86, 0.045, 0.03), Vector3(0, 0.885, 2.4), cromo)
-	r.caixa(no, Vector3(1.62, 0.14, 0.04), Vector3(0, 0.36, 2.385), preto)
-	r.caixa(no, Vector3(1.0, 0.2, 0.05), Vector3(0, 0.45, -2.36), preto)
-	r.caixa(no, Vector3(0.03, 0.07, 0.16), Vector3(0, 1.49, 0.75), preto, Vector3(0.25, 0, 0))
-	r.caixa(no, Vector3(0.42, 0.15, 0.02), PLACA_DO_CRIADOR, r.cor(Color(0.9, 0.9, 0.88), 0.25))
-	r.caixa(no, Vector3(0.42, 0.035, 0.022), PLACA_DO_CRIADOR + Vector3(0, 0.058, 0), r.cor(Color(0.1, 0.22, 0.6), 0.4))
-	return no
+static func sombra(r: Rua3D, no: Node3D, tam: Vector2) -> void:
+	_sombra(r, no, tam)
 
 
 # ---------------------------------------------------------------- fumaça e água

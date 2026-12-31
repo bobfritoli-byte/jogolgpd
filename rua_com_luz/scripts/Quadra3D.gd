@@ -23,6 +23,7 @@ var cristal: MeshInstance3D
 var luz_do_radio: MeshInstance3D
 var brilho_cristal: MeshInstance3D
 var luzes_da_sala := {"agencia": [[Vector3(1.4, 2.6, 2.4), Color(0.8, 0.92, 1.0) * 0.5]]}
+var carro_do_criador: Carro3D
 var fontes: Array = []            # [posição, cor]: o que ilumina as pessoas
 var _lisas := {}
 
@@ -117,6 +118,7 @@ func _montar(k: int) -> Node3D:
 	_objetos(no)
 	_mesas_do_bar(no)
 	_ligeirinho(no)
+	carro_do_criador.iluminar(fontes)
 	return no
 
 
@@ -696,18 +698,14 @@ func agencia(lista: Array) -> Node3D:
 	return no
 
 
-## O carro do Rodgers. A letra da placa fica fora da malha fundida do modo leve.
+## O carro do Rodgers: malha própria, com reflexo da rua (Carro3D.gd).
 func _carro_do_criador(no: Node3D) -> void:
-	var v := Veiculos3D.seda_prata(self)
-	v.transform = quadro(CARRO.y, CARRO.x)
-	no.add_child(v)
+	var chao := Node3D.new()
+	Veiculos3D.sombra(self, chao, Vector2(2.35, 5.3))
+	chao.transform = quadro(CARRO.y, CARRO.x)
+	no.add_child(chao)
+	carro_do_criador = Carro3D.criar(leve)
+	carro_do_criador.transform = chao.transform
+	add_child(carro_do_criador)  # fora da malha fundida do modo leve
 	barreiras.append(Rect2(CARRO.x - 1.0, -CARRO.y - 2.45, 2.0, 4.9))
 	barreiras.append(Rect2(CRIADOR.x - 0.22, CRIADOR.z - 0.22, 0.44, 0.44))
-	var t := Label3D.new()
-	t.text = "LGPD-18"
-	t.font_size = 48
-	t.pixel_size = 0.0019
-	t.modulate = Color(0.06, 0.06, 0.12)
-	t.outline_size = 0
-	t.position = v.transform * (Veiculos3D.PLACA_DO_CRIADOR + Vector3(0, -0.016, 0.014))
-	add_child(t)
