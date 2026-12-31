@@ -48,8 +48,7 @@ func _ready() -> void:
 		["Sobre o jogo", _sobre],
 		["Trocar participante", _trocar],
 	]
-	if not DisplayServer.is_touchscreen_available():
-		opcoes.insert(1, ["Perseguição 3D (protótipo, computador)", _perseguir_3d])
+	opcoes.insert(1, ["Perseguição 3D (protótipo)", _perseguir_3d])
 	for o in opcoes:
 		var b := Button.new()
 		b.text = o[0]

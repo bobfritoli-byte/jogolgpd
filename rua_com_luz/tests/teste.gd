@@ -564,6 +564,18 @@ func perseguicao_3d() -> void:
 				p.rua.acompanhar(p.s)
 		ok(p.acabou, "perseguição 3D %d termina (%.0f s, %d letras, %d de %d fichas, %d batidas, %.0f m)" % [rodada + 1, p.t, p.lidas, p.pegas, p.caidas, p.batidas, p.s])
 		ok(p.s + 200.0 < Rua3D.TOTAL, "a rua 3D não acaba antes")
+		if rodada == 0:  # três dedos: vira, acelera e salta ao mesmo tempo
+			p.correndo = true
+			p.salto = -1.0
+			for d in [[0, "DIR"], [1, "ACELERAR"], [2, "SALTAR"]]:
+				var ev := InputEventScreenTouch.new()
+				ev.index = d[0]
+				ev.pressed = true
+				ev.position = p._botoes()[d[1]].get_center()
+				p._unhandled_input(ev)
+			ok(p._lado() == 1.0 and p._acelera() == 1.0 and p.salto >= 0.0, "toque na 3D: vira, acelera e salta juntos")
+			p._dedos.clear()
+			p.correndo = false
 		if rodada == 0:  # a poça espirra, segura a moto por um instante e só vale uma vez
 			p.rua.pocas = [{"s": p.s, "x": p.x, "rx": 1.0, "rz": 2.0}]
 			p._escorrega = 0.0

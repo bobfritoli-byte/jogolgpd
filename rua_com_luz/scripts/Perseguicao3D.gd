@@ -67,6 +67,8 @@ var _sacos := {}
 var _fala_t := 0.0
 var _quieto := 0.0
 var _punho := false
+var _toque := false
+var _dedos := {}                  # dedo -> botão que ele está segurando
 var _escorrega := 0.0
 var _fumacas: Array = []
 var _espirros: Array = []
@@ -79,6 +81,7 @@ func _ready() -> void:
 	Jogo.ambiente(-9.0)
 	Jogo.reiniciar()
 	placa = Perseguicao.sortear_placa()
+	_toque = DisplayServer.is_touchscreen_available()
 	_montar()
 	_sons()
 	_posicionar(0.016)
@@ -215,7 +218,10 @@ func _janela(titulo: String, texto: String, botoes: Array) -> void:
 
 
 func _convidar() -> void:
-	_janela("A FUGA DO VAZADOR · 3D (protótipo)", "Alguém saiu da Clínica Horizonte com uma mochila cheia de fichas de pacientes!\n\n• Cole atrás dele para ANOTAR A PLACA.\n• Passe por cima das fichas para recolher.\n• Desvie dos carros. Buracos e cavaletes dá para saltar.\n\nA e D (ou setas) viram, W acelera, S freia, Espaço salta.",
+	var teclas := "A e D (ou setas) viram, W acelera, S freia, Espaço salta."
+	if _toque:
+		teclas = "Deite o celular. À esquerda, os botões viram a moto; à direita, ACELERAR (segure) e SALTAR."
+	_janela("A FUGA DO VAZADOR · 3D (protótipo)", "Alguém saiu da Clínica Horizonte com uma mochila cheia de fichas de pacientes!\n\n• Cole atrás dele para ANOTAR A PLACA.\n• Passe por cima das fichas para recolher.\n• Desvie dos carros. Buracos e cavaletes dá para saltar.\n\n" + teclas,
 		[["Ligar a moto", comecar], ["Voltar", _voltar]])
 
 
@@ -241,6 +247,7 @@ func _voltar() -> void:
 func _terminar(perdeu: bool) -> void:
 	correndo = false
 	acabou = true
+	_dedos.clear()
 	Perseguicao.resultado = {"placa": placa, "lidas": lidas, "pegas": pegas, "caidas": caidas}
 	var cf := ConfigFile.new()
 	var recorde := int(cf.get_value("recorde", "fichas", 0)) if cf.load(ARQ) == OK else 0
@@ -280,7 +287,45 @@ func saltar() -> void:
 		resmungar("salto", 0.5)
 
 
+func _botoes() -> Dictionary:
+	return {"ESQ": Rect2(8, 282, 72, 70), "DIR": Rect2(86, 282, 72, 70), "SALTAR": Rect2(548, 206, 84, 68), "ACELERAR": Rect2(548, 282, 84, 70)}
+
+
+func _botao_em(p: Vector2) -> String:
+	for nome in _botoes():
+		if _botoes()[nome].grow(6).has_point(p):
+			return nome
+	return ""
+
+
+func _tocar(ev: InputEvent) -> void:
+	if ev is InputEventScreenTouch:
+		if not ev.pressed:
+			_dedos.erase(ev.index)
+			return
+		var nome := _botao_em(ev.position)
+		if nome != "":
+			_dedos[ev.index] = nome
+		if nome == "SALTAR":
+			saltar()
+	elif ev is InputEventScreenDrag and _dedos.get(ev.index, "") in ["ESQ", "DIR"]:
+		var nome := _botao_em(ev.position)  # o dedo pode escorregar de um lado para o outro
+		if nome in ["ESQ", "DIR"]:
+			_dedos[ev.index] = nome
+
+
+func _lado() -> float:
+	var d := _dedos.values()
+	return clampf(Input.get_axis("esquerda", "direita") + float("DIR" in d) - float("ESQ" in d), -1.0, 1.0)
+
+
+func _acelera() -> float:
+	return maxf(_tecla(KEY_W, KEY_UP), float("ACELERAR" in _dedos.values())) - _tecla(KEY_S, KEY_DOWN)
+
+
 func _unhandled_input(ev: InputEvent) -> void:
+	if correndo:
+		_tocar(ev)
 	if correndo and ev is InputEventKey and ev.pressed and not ev.echo and ev.physical_keycode == KEY_SPACE:
 		saltar()
 
@@ -294,7 +339,7 @@ func _tecla(a: Key, b: Key) -> float:
 func _process(delta: float) -> void:
 	delta = minf(delta, 0.05)
 	if correndo:
-		passo(delta, Input.get_axis("esquerda", "direita"), _tecla(KEY_W, KEY_UP) - _tecla(KEY_S, KEY_DOWN))
+		passo(delta, _lado(), _acelera())
 	elif acabou:
 		dist += 26.0 * delta
 		vel = move_toward(vel, 0.0, 11.0 * delta)
@@ -591,7 +636,21 @@ func _desenhar_hud(ci: CanvasItem) -> void:
 	ci.draw_rect(Rect2(440, 14, 130, 5), Color(0.05, 0.06, 0.1, 0.85))
 	ci.draw_rect(Rect2(440, 14, 130.0 * t / DURACAO, 5), Color(0.95, 0.4, 0.45))
 	_texto(ci, Vector2(440, 32), "Túnel", 10, Color(0.85, 0.9, 0.95), 130, HORIZONTAL_ALIGNMENT_RIGHT)
-	_velocimetro(ci, Vector2(588, 312))
+	_velocimetro(ci, Vector2(498 if _toque else 588, 312))
+	if _toque:
+		_texto(ci, Vector2(10, 51), "FPS: %d" % Engine.get_frames_per_second(), 10, Color(0.75, 0.85, 0.95))
+		var usados := _dedos.values()
+		var b := _botoes()
+		for nome in b:
+			var r: Rect2 = b[nome]
+			ci.draw_rect(r, Color(0.1, 0.5, 0.52, 0.75) if nome in usados else Color(0.04, 0.07, 0.11, 0.5))
+			ci.draw_rect(r, Color(0.4, 0.95, 0.9, 0.8), false, 1.0)
+			if nome in ["ESQ", "DIR"]:
+				var l := -1.0 if nome == "ESQ" else 1.0
+				var m := r.get_center()
+				ci.draw_colored_polygon(PackedVector2Array([m + Vector2(l * 16, 0), m + Vector2(-l * 10, -16), m + Vector2(-l * 10, 16)]), Color.WHITE)
+			else:
+				_texto(ci, r.position + Vector2(0, r.size.y / 2.0 + 4), nome, 12, Color.WHITE, r.size.x, HORIZONTAL_ALIGNMENT_CENTER)
 	for a in _avisos:
 		_texto(ci, Vector2(0, 110 - a[2] * 8.0), a[0], 18, Color(a[1], 1.0 - maxf(0.0, a[2] - 1.1) * 2.0), 640, HORIZONTAL_ALIGNMENT_CENTER)
 	if _fala_t > 0.0 and fala != "":
