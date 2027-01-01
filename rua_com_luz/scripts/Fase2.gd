@@ -785,7 +785,8 @@ func _final() -> void:
 		["Narrador", "Ela abriu a bolsa e cortou o bolo em três pedaços. O maior não foi o meu."],
 		["Detetive", "Enquanto eles comiam, olhei para o largo. Aquele cartaz. Aquele sorriso."],
 		["Detetive", "Norberto Albuquerque. N. A."],
-		["Detetive", "Sábado tem festa na Fundação. Vou precisar de uma gravata."],
+		["Detetive", "Sábado tem festa na Fundação. Mas antes tem outro endereço no caderno: Rua do Comércio Velho, 88."],
+		["Detetive", "É de lá que eles ligam. E, olha só: estão contratando."],
 	])
 	h.roda = {}
 	_avancar(FIM)
@@ -798,6 +799,7 @@ func _final() -> void:
 func encerrar() -> void:
 	h.fechar_janela()
 	Jogo.som("blip")
-	h.janela("FIM DA FASE 2", "Pistas encontradas: %d de %d\n%s\n\nFase 3: a festa da Fundação, no sábado. Em construção." % [pistas.size(), TOTAL, "Você achou tudo. Até a capivara ficou impressionada." if pistas.size() == TOTAL else "Ainda ficou coisa para achar no calçadão, no banco ou na sala 12."], [
+	h.janela("FIM DA FASE 2", "Pistas encontradas: %d de %d\n%s\n\nNa Fase 3, \"Temos vagas\", o detetive consegue emprego na central dos golpistas." % [pistas.size(), TOTAL, "Você achou tudo. Até a capivara ficou impressionada." if pistas.size() == TOTAL else "Ainda ficou coisa para achar no calçadão, no banco ou na sala 12."], [
+		["Pedir emprego: Fase 3", func(): h.trocar_fase(3)],
 		["Voltar ao início", func(): Jogo.ir("res://cenas/Titulo.tscn")],
 		["Jogar de novo", func(): h.trocar_fase(2)], ["Rever a Fase 1", func(): h.trocar_fase(1)]])

@@ -82,10 +82,9 @@ func _rodar() -> void:
 	reparent(get_tree().root)
 	jogo = get_tree().root.get_node("Jogo")
 	if OS.get_environment("SO").begins_with("historia"):  # só o Modo História, uma fase ou as duas
-		if OS.get_environment("SO") != "historia2":
-			await historia()
-		if OS.get_environment("SO") != "historia1":
-			await historia2()
+		for n in [["1", historia], ["2", historia2], ["3", historia3]]:
+			if OS.get_environment("SO") in ["historia", "historia" + n[0]]:
+				await n[1].call()
 		print("RESULTADO: %d falha(s)" % falhas)
 		get_tree().quit(1 if falhas > 0 else 0)
 		return
@@ -238,6 +237,7 @@ func _rodar() -> void:
 	await perseguicao_3d()
 	await historia()
 	await historia2()
+	await historia3()
 	print("RESULTADO: %d falha(s)" % falhas)
 	get_tree().quit(1 if falhas > 0 else 0)
 
@@ -630,7 +630,7 @@ func caminhar(h: Historia, id: String) -> bool:
 	if alvo.is_empty():
 		return false
 	var g := AStarGrid2D.new()
-	var area := Rect2i(-60, -640, 120, 320) if h.lugar == "rua" else Rect2i(-24, 1, 48, 18)
+	var area := Rect2i(-60, -640, 120, 320) if h.lugar == "rua" else Rect2i(-40, 1, 80, 18)
 	g.region = area
 	g.cell_size = Vector2(0.25, 0.25)
 	g.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES
@@ -928,6 +928,137 @@ func historia2() -> void:
 		h.agir()
 		await aguardar(func(): return h.fase.etapa == Fase2.FIM and is_instance_valid(h._painel))
 		ok(h.fase.pistas.size() == Fase2.TOTAL, "fase 2: %d de %d pistas" % [h.fase.pistas.size(), Fase2.TOTAL])
+		print("     andando: %.0f s" % h.tempo)
+	Historia.qual = 1
+	Perseguicao3D.escolha_leve = -1
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(Historia.ARQ))
+
+
+## A Fase 3 inteira: a entrevista, a equipe, as sabotagens, o café e a denúncia.
+func historia3() -> void:
+	for leve in 2:
+		Perseguicao3D.escolha_leve = leve
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(Historia.ARQ))
+		Historia.qual = 3
+		var h: Historia = await abrir_nova("Historia")
+		if h == null:
+			return
+		ok(h.fase is Fase3 and h.rua is Centro3D, "fase 3: abre na rua velha")
+		ok(Fase3.PAPEIS.values().all(func(p): return p["certa"] < p["linhas"].size() and p["nota"].size() == 2), "fase 3: papéis completos")
+		var q: Dictionary = Fase3.QUADRO
+		ok(q["ligacoes"].size() == Fase3.TOTAL and q["ligacoes"].keys().all(func(p): return q["volta"].has(p) and q["centros"].has(q["ligacoes"][p][1]) and ResourceLoader.exists("res://assets/historia/%s.png" % p)), "fase 3: %d provas no quadro" % q["ligacoes"].size())
+		h.comecar()
+		await aguardar(func(): return jogo.pode_agir())
+		for id in ["p_predio", "p_gabinete"]:
+			await investigar(h, id)
+			ok(h.lugar == "rua", "fase 3: %s só abre na hora certa" % id)
+		await investigar(h, "rodgers")
+		var dicas := {}
+		for e in Fase3.FIM + 1:
+			h.fase.etapa = e
+			dicas[h.fase.dica()] = true
+		h.fase.etapa = Fase3.VAGA
+		ok(h.fase.conhece_rodgers and dicas.size() == Fase3.FIM + 1, "fase 3: cada etapa tem a sua dica")
+		for id in ["ajudante_a", "ajudante_b", "Olhar a pipa no fio", "beto", "cida", "caramelo", "Olhar a caçamba", "Olhar o sofá", "Olhar a fachada", "vaga"]:
+			await investigar(h, id)
+		ok(h.fase.etapa == Fase3.SITE, "fase 3: a vaga leva à pesquisa")
+		await investigar(h, "site")
+		ok(h.fase.etapa == Fase3.PREDIO and h.fase.pistas.has("curriculo"), "fase 3: currículo só com o necessário")
+		await investigar(h, "p_predio")
+		ok(h.lugar == "saguao", "fase 3: entra no Edifício Imperial")
+		for id in ["anselmo", "louro", "Olhar o elevador", "Olhar as caixas de correio", "Olhar o balde", "sobe"]:
+			await investigar(h, id)
+		ok(h.lugar == "central" and h.fase.etapa == Fase3.ENTREVISTA, "fase 3: chega à central")
+		for id in ["suelen", "Olhar as caixas de pizza", "Olhar a mesa do chefe", "Olhar as caixas", "botelho"]:
+			await investigar(h, id)
+		ok(h.fase.etapa == Fase3.TESTE and h.fase.medidor.is_empty(), "fase 3: passa na entrevista")
+		await investigar(h, "codigo")
+		ok(h.fase.etapa == Fase3.EQUIPE, "fase 3: contratado")
+		await investigar(h, "desce")
+		ok(h.lugar == "central", "fase 3: não some no primeiro dia")
+		for id in ["mural", "suelen", "neide", "wellington"]:
+			await investigar(h, id)
+		ok(h.fase.papos == ["neide", "wellington"], "fase 3: duas conversas")
+		if leve == 1:
+			h._salvar()
+			h = await abrir_nova("Historia")
+			var cf := ConfigFile.new()
+			cf.load(Historia.ARQ)
+			h.comecar(cf)
+			await esperar(5)
+			ok(h.lugar == "central" and h.fase.etapa == Fase3.EQUIPE and h.fase.papos.size() == 2 and h.fase.viu_suelen, "fase 3: continua de onde parou")
+		for id in ["priscila", "gilberto"]:
+			await investigar(h, id)
+		ok(h.fase.etapa == Fase3.SABOTAR and h.fase.medidor.is_empty(), "fase 3: a equipe se abre")
+		for id in ["roteiro", "armario", "voz"]:
+			await investigar(h, id)
+		await investigar(h, "programa")
+		ok(h.fase.feitas.is_empty(), "fase 3: o terminal fica por último")
+		for id in ["cabo", "musica"]:
+			await investigar(h, id)
+		ok(h.fase.feitas == ["cabo", "musica"] and h.fase.trilha_de("central") == "zaira", "fase 3: cabo e música")
+		ok(caminhar(h, "programa"), "fase 3: vai ao terminal")
+		h.clareza = 100.0
+		h.agir()
+		await aguardar(func(): return h.get_children().any(func(n): return n is Programa))
+		var p: Programa = h.get_children().filter(func(n): return n is Programa)[0]
+		for i in p.cartas.size():  # as iscas e a última linha não entram agora
+			if p.cartas[i][1] != 0:
+				p.tocar(i)
+		ok(p.feitas == 0 and h.clareza < 100.0, "fase 3: instrução errada custa clareza")
+		for k in Fase3.TERMINAL["certas"].size():
+			for i in p.cartas.size():
+				if p.cartas[i][1] == k:
+					p.tocar(i)
+		ok(p.pronto, "fase 3: o programa fica pronto")
+		p.sair()
+		await esperar(6)
+		await aguardar(func(): return h.fase.etapa == Fase3.DESCONFIA and jogo.pode_agir() and not h._ocupado and h._fixa.is_empty())
+		ok(not h.fase._cochicho_agora and h.fase.feitas.size() == 3, "fase 3: o Botelho desconfia")
+		await investigar(h, "suelen")
+		await investigar(h, "botelho")
+		ok(h.fase.amigo and h.fase.pistas.has("vozes") and h.fase.etapa == Fase3.PROVAS, "fase 3: ganha a amizade e avisa da consulta")
+		if leve == 0:
+			await investigar(h, "suelen")
+			ok(h.fase.pistas.has("visitas"), "fase 3: a Suélen mostra o livro")
+		for id in ["extrato", "gravacao"]:
+			await investigar(h, id)
+		ok(h.fase.etapa == Fase3.CAFE, "fase 3: com as provas, café para todos")
+		await investigar(h, "desce")
+		await investigar(h, "sai")
+		ok(h.lugar == "rua", "fase 3: desce para a rua")
+		await investigar(h, "cida")
+		await investigar(h, "neide")
+		ok(h.fase.etapa == Fase3.VOLTAR and h.fase.pistas.has("visitas"), "fase 3: a equipe abre o jogo")
+		await investigar(h, "p_gabinete")
+		ok(h.lugar == "gabinete" and h.fase.etapa == Fase3.PENSAR, "fase 3: volta ao escritório")
+		for id in ["Olhar o arquivo", "Olhar pela janela", "Olhar o chapéu"]:
+			await investigar(h, id)
+		await pensar(h, 99)
+		ok(h.fase.etapa == Fase3.LIGAR and h.grafo.size() == Fase3.TOTAL, "fase 3: %d provas ligadas" % h.grafo.size())
+		await investigar(h, "telefone")
+		ok(h.fase.etapa == Fase3.EMAIL, "fase 3: a delegada espera o e-mail")
+		ok(caminhar(h, "email"), "fase 3: vai ao computador")
+		h.agir()
+		await aguardar(func(): return h.get_children().any(func(n): return n is Email))
+		var e: Email = h.get_children().filter(func(n): return n is Email)[0]
+		for i in e.marcados.size():
+			e._marcar(true, i)
+		e.mandar()
+		ok(not e.enviado, "fase 3: a lista aberta não vai")
+		for i in e.marcados.size():
+			e._marcar(Fase3.CARTA["anexos"][i][1], i)
+		e._marcar(false, 0)
+		e.mandar()
+		ok(not e.enviado, "fase 3: falta prova, não vai")
+		e._marcar(true, 0)
+		e.mandar()
+		ok(e.enviado, "fase 3: denúncia enviada")
+		await aguardar(func(): return h.fase.etapa == Fase3.RADIO and jogo.pode_agir() and not h._ocupado)
+		ok(caminhar(h, "radio"), "fase 3: vai à poltrona")
+		h.agir()
+		await aguardar(func(): return h.fase.etapa == Fase3.FIM and is_instance_valid(h._painel))
+		ok(h.fase.pistas.size() == Fase3.TOTAL, "fase 3: %d de %d pistas" % [h.fase.pistas.size(), Fase3.TOTAL])
 		print("     andando: %.0f s" % h.tempo)
 	Historia.qual = 1
 	Perseguicao3D.escolha_leve = -1

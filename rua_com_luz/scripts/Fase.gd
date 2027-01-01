@@ -47,6 +47,16 @@ func mover(_dt: float, _quem: String) -> void:
 	pass
 
 
+## O mesmo, dentro de um interior: luzes que piscam, bichos, telas.
+func mover_dentro(_dt: float, _casa: Quadra3D) -> void:
+	pass
+
+
+## Desenho por cima da tela: medidores da fase.
+func desenhar(_ci: CanvasItem) -> void:
+	pass
+
+
 func ambiente_de(lugar: String) -> String:
 	return luz_da_rua if lugar == "rua" else lugar
 

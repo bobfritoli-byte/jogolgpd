@@ -250,6 +250,77 @@ def tex_corrente(p, a):
     return np.asarray(folha.resize((n, n), Image.LANCZOS)).astype(float) / 255
 
 
+def tex_botelho(p, a):
+    """O chefe dos robôs: camisa encardida com mancha de café, gravata de código verde e coroa de cabelo."""
+    h, s, v = hsv(a)
+    x, y = grade(a)
+    n = a.shape[0]
+    if p == "head":
+        # cabelo só dos lados e atrás; o alto fica liso e brilhante
+        lado = (y > 0.10) & (y < 0.40) & ((x < 0.33) | (x > 0.66)) & ~((y > 0.28) & (((x > 0.185) & (x < 0.34)) | ((x > 0.66) & (x < 0.82))))
+        fios = np.random.RandomState(5).rand(n, n)
+        fios = np.asarray(Image.fromarray((fios * 255).astype("uint8")).resize((n, max(1, n // 12)), Image.BOX).resize((n, n), Image.BILINEAR)) / 255.0
+        m = macio(lado, n / 60)[..., None] * 0.9
+        a[..., :3] = a[..., :3] * (1 - m) + np.array([0.20, 0.13, 0.09]) * (0.6 + 0.8 * fios[..., None]) * m
+        # cavanhaque e olheira de quem não dorme
+        b = Image.new("L", (n, n), 0)
+        d = ImageDraw.Draw(b)
+        d.polygon([(u * n, w * n) for u, w in ((.438, .385), (.5, .372), (.562, .385), (.572, .43), (.55, .485), (.5, .498), (.45, .485), (.428, .43))], fill=255)
+        boca = ((x - 0.5) / 0.055) ** 2 + ((y - 0.406) / 0.016) ** 2 < 1
+        m = macio((np.asarray(b) > 128) & ~boca, n / 120)[..., None] * (0.5 + 0.35 * (np.random.RandomState(6).rand(n, n) > 0.4))[..., None]
+        a[..., :3] = a[..., :3] * (1 - m) + np.array([0.18, 0.12, 0.09]) * m
+        olheira = np.minimum(((x - 0.43) / 0.032) ** 2, ((x - 0.57) / 0.032) ** 2) + ((y - 0.307) / 0.011) ** 2 < 1
+        m = macio(olheira, n / 130)[..., None] * 0.4
+        a[..., :3] = a[..., :3] * (1 - m) + np.array([0.42, 0.26, 0.30]) * m
+        return a
+    if p != "body":
+        return a
+    camisa = (s < 0.13) & (v > 0.42) & (y < 0.845) & (y > 0.08) & ~((y < 0.46) & ((x < 0.32) | (x > 0.68)))
+    tinta(a, macio(camisa, 0.6), (0.93, 0.90, 0.77), 1.02)
+    for cx, cy, r, f in ((.44, .70, .022, .55), (.455, .735, .013, .5), (.56, .64, .010, .45), (.15, .66, .014, .4)):  # café e molho
+        d2 = (((x - cx) / r) ** 2 + ((y - cy) / r) ** 2) ** 0.5 + 0.25 * np.sin(np.arctan2(y - cy, x - cx) * 5)
+        m = (macio(d2 < 1, 1) * f * camisa)[..., None]
+        a[..., :3] = a[..., :3] * (1 - m) + np.array([0.45, 0.26, 0.12]) * m
+    gravata = (y > 0.84) & (x > 0.365) & (x < np.where(y > 0.9, 0.605, 0.642))
+    letra = (np.random.RandomState(9).rand(n, n) > 0.55) & ((np.arange(n)[:, None] // max(1, n // 128)) % 3 > 0)
+    chuva = np.repeat(np.repeat(letra[::4, ::4], 4, 0), 4, 1)[:n, :n]
+    a[..., :3] = np.where(gravata[..., None], np.where(chuva[..., None], np.array([0.25, 0.85, 0.40]), np.array([0.05, 0.11, 0.08])) * (0.7 + 0.4 * v[..., None]), a[..., :3])
+    return a
+
+
+def tex_suelen(p, a):
+    """A recepcionista: boca cheia e brilhante, cílios, sobrancelha desenhada, blush e mecha rosa no aplique."""
+    x, y = grade(a)
+    n = a.shape[0]
+    if p == "opacity":  # os cílios postiços ficam mais grossos, e uma mecha do aplique é rosa
+        mecha = (y > 0.50) & (y < 0.75) & (x < 0.56)
+        return tinta(a, macio(mecha, 2) * 0.9, (1.0, 0.42, 0.72), 1.05)
+    if p != "head":
+        return a
+    im = Image.new("L", (n * 2, n * 2), 0)
+    d = ImageDraw.Draw(im)
+    P = lambda l: [(u * n * 2, w * n * 2) for u, w in l]
+    d.polygon(P([(.447, .405), (.475, .386), (.49, .380), (.5, .385), (.51, .380), (.525, .386), (.553, .405), (.530, .430), (.5, .441), (.470, .430)]), fill=255)
+    boca = macio(np.asarray(im.resize((n, n), Image.LANCZOS)) / 255, n / 400)[..., None]
+    brilho = np.exp(-(((x - 0.49) / 0.022) ** 2 + ((y - 0.421) / 0.005) ** 2))[..., None]
+    luz = a[..., :3].max(-1, keepdims=True)
+    a[..., :3] = a[..., :3] * (1 - boca) + np.clip(np.array([0.93, 0.20, 0.44]) * (0.35 + 0.85 * luz) + brilho * 0.55, 0, 1) * boca
+    m = macio((((x - 0.5) / 0.05) ** 2 < 1) & (np.abs(y - 0.4065 - 0.0015 * np.cos((x - 0.5) * 90)) < 0.0022), n / 600)[..., None] * 0.7
+    a[..., :3] = a[..., :3] * (1 - m) + np.array([0.35, 0.05, 0.14]) * m
+    im = Image.new("L", (n * 2, n * 2), 0)
+    d = ImageDraw.Draw(im)
+    for l in (-1, 1):  # sobrancelha e delineado
+        d.line(P([(0.5 + l * u, w) for u, w in ((0.036, 0.256), (0.07, 0.240), (0.112, 0.252))]), fill=230, width=int(n * 0.017), joint="curve")
+        d.line(P([(0.5 + l * u, w) for u, w in ((0.045, 0.283), (0.068, 0.268), (0.098, 0.278), (0.122, 0.262))]), fill=255, width=int(n * 0.012), joint="curve")
+    m = macio(np.asarray(im.resize((n, n), Image.LANCZOS)) / 255, n / 400)[..., None] * 0.9
+    a[..., :3] = a[..., :3] * (1 - m) + np.array([0.13, 0.08, 0.08]) * m
+    sombra = np.exp(-(np.minimum(((x - 0.43) / 0.05) ** 2, ((x - 0.57) / 0.05) ** 2) + ((y - 0.262) / 0.014) ** 2))[..., None] * 0.5
+    a[..., :3] = a[..., :3] * (1 - sombra) + np.array([0.62, 0.34, 0.62]) * sombra
+    blush = np.exp(-(np.minimum(((x - 0.37) / 0.045) ** 2, ((x - 0.63) / 0.045) ** 2) + ((y - 0.365) / 0.03) ** 2))[..., None] * 0.4
+    a[..., :3] = a[..., :3] * (1 - blush) + np.array([0.95, 0.45, 0.45]) * blush
+    return a
+
+
 GENTE = {
     "rodgers": {"corpo": "Male_Adult_11", "tex": tex_rodgers, "rodgers": True},
     "zaira": {"corpo": "Female_Adult_11", "tex": tex_zaira},
@@ -276,6 +347,14 @@ GENTE = {
     "cida": {"corpo": "Female_Adult_08", "leve": True},
     "ajudante_a": {"corpo": "Male_Child_01", "leve": True},
     "ajudante_b": {"corpo": "Female_Child_01", "leve": True},
+    # fase 3
+    "botelho": {"corpo": "Business_Male_07", "tex": tex_botelho, "barriga": 1.0},
+    "suelen": {"corpo": "Female_Adult_05", "cabeca": "Female_Party_01", "tex": tex_suelen, "boca": 1.0},
+    "neide": {"corpo": "Female_Adult_13", "leve": True},
+    "wellington": {"corpo": "Male_Adult_01", "leve": True},
+    "priscila": {"corpo": "Female_Adult_17", "leve": True},
+    "gilberto": {"corpo": "Male_Adult_13", "leve": True},
+    "anselmo": {"corpo": "Male_Adult_05", "leve": True},
 }
 ## nome: (arquivo da base, quadros, fps, ciclo?, arquivo do tronco para cima ou None)
 ANIMA = {
@@ -294,6 +373,7 @@ ANIMA = {
         "papo": ("m_sit_chair_breathe_01", (1, 240), 10, True, "m_gestic_talk_relaxed_01"),
         "rindo": ("m_sit_chair_breathe_01", (1, 200), 12, True, "m_gestic_laugh_low"),
         "bebendo": ("m_sit_chair_breathe_01", (1, 200), 12, True, "m_drink_drinking"),
+        "mesa": ("m_sit_table_idle_neutral_01", (1, 260), 12, True, None),
     },
     "f": {
         "parado": ("f_idle_breathe_01", None, 15, True, None),
@@ -304,6 +384,7 @@ ANIMA = {
         "papo": ("f_sit_chair_breathe_01", (1, 240), 10, True, "f_gestic_talk_relaxed_01"),
         "rindo": ("f_sit_chair_breathe_01", (1, 200), 12, True, "f_gestic_laugh_low"),
         "bebendo": ("f_sit_chair_breathe_01", (1, 200), 12, True, "f_drink_drinking"),
+        "mesa": ("f_sit_table_idle_neutral_01", (1, 260), 12, True, None),
     },
 }
 
@@ -439,6 +520,10 @@ def montar(nome):
         arm.animation_data_clear()
     if d.get("rodgers"):
         vestir_rodgers(arm, malha, atlas)
+    if d.get("boca"):
+        encher_boca(malha, d["boca"])
+    if d.get("barriga"):
+        engordar(malha, d["barriga"])
     if d.get("cachecol"):
         cachecol(arm, malha, atlas)
     mat = bpy.data.materials.new("gente")
@@ -539,6 +624,41 @@ def vestir_detetive(malha):
                 l[uv].uv = (u * 2.4, v * 2.4)
     bm.to_mesh(malha.data)
     bm.free()
+
+
+def encher_boca(malha, quanto):
+    """Lábios mais cheios: afasta do centro da boca e empurra para a frente (-Y)."""
+    nomes = {g.index: g.name for g in malha.vertex_groups}
+    def peso(v):
+        return sum(g.weight for g in v.groups if "Lip" in nomes[g.group] or "MouthCorner" in nomes[g.group]) / (sum(g.weight for g in v.groups) or 1)
+    frente = [v for v in malha.data.vertices if peso(v) > 0.55]
+    y0 = min(v.co.y for v in frente)
+    frente = [v for v in frente if v.co.y < y0 + 0.022]
+    meio = sum(v.co.z for v in frente) / len(frente)
+    for v in frente:
+        k = (peso(v) - 0.55) / 0.45 * max(0.0, 1 - abs(v.co.x) / 0.032) * quanto
+        v.co.y -= 0.0065 * k
+        v.co.z += (0.0032 if v.co.z > meio else -0.0042) * k
+    malha.data.update()
+
+
+def engordar(malha, quanto):
+    """Mais corpo no tronco, nas coxas e nos braços, pelo peso de cada osso. A frente é -Y."""
+    nomes = {g.index: g.name for g in malha.vertex_groups}
+    for v in malha.data.vertices:
+        t = sum(g.weight for g in v.groups) or 1
+        peso = lambda *ks: sum(g.weight for g in v.groups if any(k in nomes[g.group] for k in ks)) / t
+        tronco, coxa, cab = peso("Spine", "Pelvis"), peso("Thigh"), peso("Head", *ROSTO)
+        c = v.co
+        if tronco > 0:
+            b = math.exp(-((c.z - 1.06) / 0.19) ** 2)
+            c.x *= 1 + tronco * quanto * (0.06 + 0.13 * b)
+            c.y = 0.01 + (c.y - 0.01) * (1 + tronco * quanto * (0.08 + (0.42 if c.y < 0 else 0.14) * b))
+        if coxa > 0:
+            c.y = 0.01 + (c.y - 0.01) * (1 + 0.12 * coxa * quanto)
+        if cab > 0.5 and c.z < 1.66:
+            c.x *= 1 + 0.09 * quanto
+    malha.data.update()
 
 
 # ---------------------------------------------------------------- o criador

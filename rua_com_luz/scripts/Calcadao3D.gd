@@ -14,6 +14,7 @@ const LADO_ESQUERDO := ["celular", "tijolo", "cortico", "farmacia"]
 
 var agua: Array = []              # jatos da fonte, para mexer
 var vapor: Array = []             # do motor
+var halo_cheio := false
 
 
 func _init() -> void:
@@ -38,7 +39,7 @@ func parede_em(p: Vector3) -> float:
 
 ## De dia o brilho dos letreiros quase some.
 func halo(c: Color) -> StandardMaterial3D:
-	return super(c if c == Color.WHITE else Color(c, c.a * 0.3))
+	return super(c if c == Color.WHITE or halo_cheio else Color(c, c.a * 0.3))
 
 
 func construir() -> void:
@@ -686,14 +687,19 @@ func _arco(pai: Node3D, onde: Vector3, raio: float, alto: float, mat: Material) 
 # ---------------------------------------------------------------- interiores
 
 ## Sala de paredes pintadas: lambri, faixa e parede lisa, com o piso em ladrilho.
-func _comodo(larg: float, alto: float, parede: Color, lambri: Color, chao: Array) -> Node3D:
+## sujo (0 a 1): mofo, escorrido e reboco caído, para os lugares abandonados.
+func _comodo(larg: float, alto: float, parede: Color, lambri: Color, chao: Array, sujo := 0.0) -> Node3D:
 	var no := Node3D.new()
 	add_child(no)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = int(larg * 10.0)
-	var im := Image.create(64, 96, false, Image.FORMAT_RGB8)
+	var ruido := FastNoiseLite.new()
+	ruido.seed = rng.seed
+	ruido.frequency = 0.022
+	var px := 64 if sujo == 0.0 else 320
+	var im := Image.create(px, 96, false, Image.FORMAT_RGB8)
 	for y in 96:
-		for x in 64:
+		for x in px:
 			var c := parede * (1.0 - 0.10 * y / 96.0) * rng.randf_range(0.985, 1.015)
 			if y > 62:
 				c = lambri * (0.86 if x % 16 < 1 else 1.0) * rng.randf_range(0.97, 1.02)
@@ -701,11 +707,24 @@ func _comodo(larg: float, alto: float, parede: Color, lambri: Color, chao: Array
 				c = lambri.lightened(0.25)
 			if y > 90:
 				c = lambri.darkened(0.4)
+			if sujo > 0.0:
+				var mofo := smoothstep(0.1, 0.6, ruido.get_noise_2d(x, y * 1.6)) * sujo
+				var escorre := smoothstep(0.25, 0.7, ruido.get_noise_2d(x * 3.0, 500.0 + y * 0.12)) * sujo * smoothstep(96.0, 10.0, y)
+				c = c.lerp(Color(0.27, 0.27, 0.21), clampf(mofo * 0.62 + escorre * 0.4, 0.0, 0.8))
+				var falha := ruido.get_noise_2d(900.0 + x * 1.5, y * 1.5) + 0.035 * sin(x * 1.9) * sin(y * 1.3)
+				if falha > 0.62 - 0.27 * sujo:
+					var junta := y % 7 == 0 or (x + (4 if (y / 7) % 2 else 0)) % 14 == 0
+					c = Color(0.55, 0.52, 0.46) if junta else Color(0.58, 0.33, 0.24) * rng.randf_range(0.85, 1.1)
+				elif falha > 0.585 - 0.27 * sujo:
+					c = Color(0.74, 0.71, 0.63)  # beirada do reboco
 			im.set_pixel(x, y, Color(c, 1.0))
 	var tex := ImageTexture.create_from_image(im)
-	placa(no, Vector2(larg, alto), Vector3(0, alto / 2.0, 0), _papel(tex, Color.WHITE, Vector2(larg / 2.0, 1)))
+	placa(no, Vector2(larg, alto), Vector3(0, alto / 2.0, 0), _papel(tex, Color.WHITE, Vector2(larg / (px / 32.0), 1)))
 	for l in [-1.0, 1.0]:
-		placa(no, Vector2(8.0, alto), Vector3(l * larg / 2.0, alto / 2.0, 4.0), _papel(tex, Color(0.8, 0.8, 0.84), Vector2(4, 1)), Vector3(0, -l * PI / 2.0, 0))
+		placa(no, Vector2(8.0, alto), Vector3(l * larg / 2.0, alto / 2.0, 4.0), _papel(tex, Color(0.8, 0.8, 0.84), Vector2(256.0 / px, 1)), Vector3(0, -l * PI / 2.0, 0))
+	# atrás da câmera: só aparece nas conversas filmadas de lado
+	placa(no, Vector2(larg, alto), Vector3(0, alto / 2.0, 8.0), _papel(tex, Color(0.72, 0.72, 0.76), Vector2(larg / (px / 32.0), 1)), Vector3(0, PI, 0))
+	placa(no, Vector2(larg, 8.0), Vector3(0, alto, 4.0), cor((parede * 0.62) as Color, 1.0), Vector3(PI / 2.0, 0, 0))
 	var p := Image.create(32, 32, false, Image.FORMAT_RGB8)
 	for y in 32:
 		for x in 32:

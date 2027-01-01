@@ -84,3 +84,16 @@ Na manhã seguinte, com neblina, o detetive segue o dinheiro: banco, pensão, a 
 - `assets/carro/seda_capo.glb`: o sedã com o capô aberto, de `tools/modelar_carro.py`.
 - Testar só esta fase: `SO=historia2 godot --headless --path . res://tests/teste.tscn`
 - Falta testar: desempenho em celular de verdade e dificuldade da briga com jogadores.
+
+## Modo História: Fase 3 ("Temos vagas")
+
+O detetive arruma emprego de programador COBOL na "NA Conecta", uma central de golpes que diz ter mais de 60 funcionários. Ele passa na entrevista, conversa com cada atendente, atrapalha os robôs, ganha a confiança do dono desconfiado, toma café com a equipe e faz a denúncia por e-mail. No dia seguinte, ouve o resultado no rádio. Abre no fim da Fase 2 ou na tela inicial do Modo História.
+
+- `scripts/Fase3.gd`: enredo, papéis, falas, quadro de provas e "O que é real", com as fontes. Para mudar textos, é só aqui.
+- `scripts/Centro3D.gd`: a rua velha, o Edifício Imperial, a central e o escritório do detetive.
+- `scripts/Nuvem.gd`: o balãozinho de pensamento. Em qualquer fase, a fala `["Pensamento", "texto"]` vai para o balão, e `h.pensa("texto")` mostra um pensamento solto enquanto ele anda.
+- `scripts/Programa.gd`: o terminal em que se montam as instruções dos robôs. `scripts/Email.gd`: a denúncia com anexos.
+- `assets/gente/`: sete pessoas novas, também da Microsoft Rocketbox (MIT). A barriga e os lábios são ajustes de `tools/preparar_gente.py`.
+- `tools/preparar_fase3.py`: refaz os objetos desta fase em `assets/historia/`.
+- Testar só esta fase: `SO=historia3 godot --headless --path . res://tests/teste.tscn`
+- Falta testar: desempenho em celular de verdade e ritmo das conversas com jogadores.

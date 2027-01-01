@@ -9,7 +9,7 @@ extends Node3D
 signal pisou
 
 const PASTA := "res://assets/gente/"
-const MULHERES := ["lourdes", "celia", "pedestre_a", "zaira", "ivone", "carla", "pedestre_d", "cida", "ajudante_b"]
+const MULHERES := ["lourdes", "celia", "pedestre_a", "zaira", "ivone", "carla", "pedestre_d", "cida", "ajudante_b", "suelen", "neide", "priscila"]
 ## [luz geral, luz de cima, direção de onde ela vem]
 const AMBIENTES := {
 	"rua": [Color(0.36, 0.38, 0.56), Color(0.42, 0.46, 0.66), Vector3(0.3, 0.9, 0.35)],
@@ -17,6 +17,10 @@ const AMBIENTES := {
 	"banco": [Color(0.72, 0.72, 0.70), Color(0.40, 0.38, 0.34), Vector3(0.1, 0.9, 0.5)],
 	"pensao": [Color(0.60, 0.58, 0.56), Color(0.38, 0.36, 0.33), Vector3(-0.3, 0.75, 0.6)],
 	"escritorio": [Color(0.62, 0.66, 0.66), Color(0.38, 0.40, 0.40), Vector3(0.1, 0.9, 0.5)],
+	"rua_velha": [Color(0.64, 0.55, 0.52), Color(0.60, 0.46, 0.32), Vector3(-0.55, 0.55, 0.5)],
+	"saguao": [Color(0.50, 0.50, 0.46), Color(0.36, 0.35, 0.29), Vector3(0.1, 0.9, 0.5)],
+	"central": [Color(0.60, 0.63, 0.60), Color(0.40, 0.42, 0.38), Vector3(0.1, 0.9, 0.5)],
+	"gabinete": [Color(0.46, 0.40, 0.38), Color(0.40, 0.31, 0.22), Vector3(-0.35, 0.75, 0.6)],
 	"casa": [Color(0.62, 0.57, 0.52), Color(0.38, 0.33, 0.27), Vector3(-0.2, 0.75, 0.6)],
 	"tenda": [Color(0.20, 0.17, 0.27), Color(0.16, 0.12, 0.22), Vector3(-0.3, 0.8, 0.5)],
 	"agencia": [Color(0.66, 0.7, 0.74), Color(0.4, 0.42, 0.42), Vector3(0.1, 0.9, 0.5)],
@@ -236,6 +240,39 @@ func dar_copo() -> void:
 	c.position = Vector3(0.09, -0.04, 0.0)
 	c.rotation = Vector3(PI / 2.0, 0, 0)
 	presa.add_child(c)
+
+
+## Fone de atendente: arco, duas conchas e o microfone.
+func dar_fone() -> void:
+	var presa := BoneAttachment3D.new()
+	presa.bone_name = "Bip01 Head"
+	_esq.add_child(presa)
+	# o arco é montado no espaço do corpo e levado para o do osso
+	var osso := _esq.find_bone("Bip01 Head")
+	var base := _esq.get_bone_global_rest(osso)
+	var volta := base.affine_inverse()
+	var olho := _esq.find_bone("Bip01 REye")
+	var c := Vector3(0, _esq.get_bone_global_rest(olho).origin.y + 0.005, base.origin.z + 0.012) if olho >= 0 else base.origin + Vector3(0, 0.09, 0.02)
+	var preto := StandardMaterial3D.new()
+	preto.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	preto.albedo_color = Color(0.10, 0.10, 0.12)
+	var pecas: Array = []
+	for i in 8:
+		var a := PI * (i + 0.5) / 8.0
+		pecas.append([Vector3(0.018, 0.010, 0.046), Vector3(cos(a) * 0.088, sin(a) * 0.118, -0.01), Vector3(0, 0, a + PI / 2.0)])
+	for l in [-1.0, 1.0]:
+		pecas.append([Vector3(0.026, 0.066, 0.056), Vector3(l * 0.088, -0.008, -0.01), Vector3.ZERO])
+	pecas.append([Vector3(0.007, 0.007, 0.088), Vector3(0.082, -0.05, 0.035), Vector3(0.35, -0.25, 0)])
+	pecas.append([Vector3(0.016, 0.016, 0.022), Vector3(0.066, -0.070, 0.082), Vector3.ZERO])
+	var st := SurfaceTool.new()
+	for p in pecas:
+		var b := BoxMesh.new()
+		b.size = Vector3(0.046, 0.010, 0.020) if p[2].z != 0.0 else p[0]
+		st.append_from(b, 0, volta * Transform3D(Basis.from_euler(p[2]), c + p[1]))
+	var m := MeshInstance3D.new()
+	m.mesh = st.commit()
+	m.material_override = preto
+	presa.add_child(m)
 
 
 ## Taco de beisebol na mão direita, para o capanga.

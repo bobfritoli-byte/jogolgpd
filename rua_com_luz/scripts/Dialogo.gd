@@ -1,6 +1,7 @@
 extends CanvasLayer
 ## Caixa de diálogo com retrato, texto digitado e escolhas.
 ## Uso: await Jogo.dialogo.falar([["Bia", "texto"], ...])
+## Quem fala "Pensamento" não fala: o texto vai para o balãozinho do detetive.
 ##      var i: int = await Jogo.dialogo.escolher("Íris", "Pergunta?", ["a", "b"])
 
 signal _avancar
@@ -28,6 +29,17 @@ const PERSONAGENS := {
 	"Ajudante nº 1": {"cor": Color(0.45, 0.75, 1.0), "imagem": "historia/rosto/ajudante_a"},
 	"Ajudante nº 2": {"cor": Color(1.0, 0.55, 0.95), "imagem": "historia/rosto/ajudante_b"},
 	"Voz no telefone": {"cor": Color(1.0, 0.38, 0.85), "pasta": ""},
+	"Botelho": {"cor": Color(0.55, 0.95, 0.60), "imagem": "historia/rosto/botelho"},
+	"Suélen": {"cor": Color(1.0, 0.55, 0.78), "imagem": "historia/rosto/suelen"},
+	"Neide": {"cor": Color(0.95, 0.82, 0.55), "imagem": "historia/rosto/neide"},
+	"Wellington": {"cor": Color(0.60, 0.80, 1.0), "imagem": "historia/rosto/wellington"},
+	"Priscila": {"cor": Color(0.55, 0.92, 0.75), "imagem": "historia/rosto/priscila"},
+	"Seu Gilberto": {"cor": Color(0.82, 0.80, 0.92), "imagem": "historia/rosto/gilberto"},
+	"Seu Anselmo": {"cor": Color(0.85, 0.75, 0.55), "imagem": "historia/rosto/anselmo"},
+	"Louro": {"cor": Color(0.55, 1.0, 0.45), "pasta": ""},
+	"Camila 01": {"cor": Color(0.55, 0.95, 1.0), "pasta": ""},
+	"Delegada Helena": {"cor": Color(0.70, 0.80, 1.0), "pasta": ""},
+	"Rádio": {"cor": Color(1.0, 0.80, 0.45), "pasta": ""},
 }
 const VELOCIDADE := 55.0
 
@@ -42,6 +54,7 @@ var _digitando := false
 var _esperando_escolha := false
 var _t := 0.0
 var _retratos := {}
+var nuvem: Nuvem
 
 
 func _ready() -> void:
@@ -58,6 +71,10 @@ func _ready() -> void:
 	_painel.offset_bottom = -8
 	_painel.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	add_child(_painel)
+
+	nuvem = Nuvem.new()
+	nuvem.visible = false
+	add_child(nuvem)
 
 	var linha := HBoxContainer.new()
 	linha.add_theme_constant_override("separation", 10)
@@ -120,12 +137,18 @@ func _mostrar(quem: String, texto: String) -> void:
 	_texto.visible_characters = 0
 	_t = 0.0
 	_digitando = true
+	nuvem.visible = quem == "Pensamento"
+	_painel.visible = not nuvem.visible
+	if nuvem.visible:
+		nuvem.letras = 0
+		nuvem.escrever(texto)
 	_seta.modulate.a = 0.0
 
 
 func _fim_digitacao() -> void:
 	_digitando = false
 	_texto.visible_characters = -1
+	nuvem.letras = -1
 	_seta.modulate.a = 1.0
 
 
@@ -139,7 +162,8 @@ func _process(delta: float) -> void:
 			if n % 3 == 0:
 				Jogo.som("tecla", -8.0)
 			_texto.visible_characters = n
-		if n >= _texto.get_total_character_count():
+			nuvem.letras = n
+		if n >= _texto.text.length():
 			_fim_digitacao()
 	elif not _esperando_escolha:
 		_seta.modulate.a = 0.5 + 0.5 * sin(Time.get_ticks_msec() / 180.0)

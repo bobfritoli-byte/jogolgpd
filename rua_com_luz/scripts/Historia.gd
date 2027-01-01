@@ -68,6 +68,8 @@ var _pingou := true
 var _vilao := {}                  # {no, fig}: quem veio brigar
 var _duelo := {}                  # {lado, resposta, falta, feitos}: a investida da vez
 var _tremor := 0.0
+var _ideia: Nuvem                 # pensamento solto, enquanto ele anda
+var _ideia_falta := 0.0
 
 
 class HudHistoria extends Hud:
@@ -81,7 +83,7 @@ func _ready() -> void:
 	Jogo.trilha("ultima_ficha")
 	_toque = DisplayServer.is_touchscreen_available()
 	_leve = _toque if Perseguicao3D.escolha_leve < 0 else Perseguicao3D.escolha_leve == 1
-	fase = Fase2.new() if qual == 2 else Fase1.new()
+	fase = [Fase1, Fase2, Fase3][qual - 1].new()
 	fase.h = self
 	_montar()
 	hud.visible = false
@@ -149,6 +151,9 @@ func _montar() -> void:
 	_tela.layer = 9
 	add_child(_tela)
 	_tela.add_child(Desenho.new(_desenhar_tela, 0.0, true))
+	_ideia = Nuvem.new()
+	_ideia.visible = false
+	_tela.add_child(_ideia)
 	hud = HudHistoria.new()
 	add_child(hud)
 	var sair := Button.new()
@@ -346,7 +351,10 @@ func _convidar() -> void:
 	if _toque:
 		teclas = "Deite o celular. Polegar esquerdo: um pouco anda, até o fim corre. Arraste do lado direito para olhar em volta e toque em INVESTIGAR."
 	var botoes := [["Continuar", comecar.bind(guardado)], ["Começar do início", comecar]] if tem else [["Começar", comecar]]
-	botoes += [["Ir para a Fase %d" % (3 - fase.numero), trocar_fase.bind(3 - fase.numero)], ["Modo leve: %s" % ("ligado" if _leve else "desligado"), func():
+	for n in range(1, 4):
+		if n != fase.numero:
+			botoes.append(["Ir para a Fase %d" % n, trocar_fase.bind(n)])
+	botoes += [["Modo leve: %s" % ("ligado" if _leve else "desligado"), func():
 		Perseguicao3D.escolha_leve = 0 if _leve else 1
 		Jogo.som("blip")
 		Jogo.ir("res://cenas/Historia.tscn")], ["Voltar", func():
@@ -383,8 +391,9 @@ func janela(titulo: String, texto: String, botoes: Array, tam := 12) -> void:
 		r.add_theme_font_size_override("font_size", l[1])
 		r.add_theme_color_override("font_color", l[2])
 		v.add_child(r)
-	var linha := HBoxContainer.new()
-	linha.add_theme_constant_override("separation", 6)
+	var linha := HFlowContainer.new()  # com muitos botões, vai para a linha de baixo
+	linha.add_theme_constant_override("h_separation", 6)
+	linha.add_theme_constant_override("v_separation", 5)
 	for i in botoes.size():
 		var b := Button.new()
 		b.text = botoes[i][0]
@@ -460,7 +469,7 @@ func entrar(novo: String, direto := false) -> void:
 		# sai já virado para o outro lado da quadra
 		_colocar("rua", Vector3(porta.x, 0, porta.z) + fora * 0.9, Vector3(0, 0, -1 if antes == "casa" else 1))
 	else:
-		_colocar(novo, fase.entradas[novo], Vector3(0.3, 0, 1))
+		_colocar(novo, fase.entradas.get(novo + "<" + antes, fase.entradas[novo]), Vector3(0.3, 0, 1))
 	_ao_chegar()
 	if not direto:
 		await create_tween().tween_property(Jogo._fade, "color:a", 0.0, 0.35).finished
@@ -520,6 +529,9 @@ func refazer_pontos() -> void:
 			var b := _boneco(pai, p["boneco"])
 			b.position = p["pos"]
 			b.sentado = p.get("sentado", false)
+			b.rotina = p.get("rotina", [])
+			if p.get("fone", false):
+				b.dar_fone()
 			b.encarar(p.get("vira", Vector3(0, 0, 1)))
 			b.ambiente(fase.ambiente_de(lugar))
 			if p.has("pose"):
@@ -958,6 +970,9 @@ func _process(delta: float) -> void:
 		(_dentro.brilho_cristal as Node3D).scale = Vector3.ONE * (1.0 + 0.12 * sin(tempo_real() * 1.3))
 	elif lugar == "rua":
 		rua.piscar(tempo_real(), false)
+	elif lugar != "":
+		fase.mover_dentro(delta, _dentro)
+	_mostrar_ideia(delta)
 	_camera_para(1.0 - exp(-7.0 * delta))
 	if lugar == "rua":
 		rua.acompanhar(-pos.z)
@@ -965,6 +980,22 @@ func _process(delta: float) -> void:
 	var pulso := 1.0 + 0.25 * sin(Time.get_ticks_msec() / 230.0)
 	for b in _brilhos.values():
 		b.scale = Vector3.ONE * pulso
+
+
+## Um pensamento solto, que aparece sobre a cabeça e some sozinho.
+func pensa(texto: String, dura := 4.5) -> void:
+	_ideia.escrever(texto)
+	_ideia_falta = dura
+
+
+func _mostrar_ideia(dt: float) -> void:
+	_ideia_falta -= dt
+	var topo := _corpo.global_position + Vector3(0, 1.66, 0)
+	var q := Vector2(320, 150) if _camera.is_position_behind(topo) else _camera.unproject_position(topo)
+	q = Vector2(clampf(q.x, 40.0, 600.0), clampf(q.y, 70.0, 230.0))
+	_ideia.cabeca = q
+	Jogo.dialogo.nuvem.cabeca = q
+	_ideia.visible = _ideia_falta > 0.0 and not Jogo.dialogo.visible and jogando and _fixa.is_empty() and Jogo.pode_agir()
 
 
 func tempo_real() -> float:
@@ -1156,7 +1187,7 @@ func _camera_conversa() -> void:
 	if apresenta:  # mais aberta, para caber a pessoa e o que está em volta
 		_olho = npc - linha * 2.5 + lado * 0.85 + Vector3(0, 1.55, 0)
 		_alvo = npc + lado * 0.35 + Vector3(0, 1.12, 0)
-	elif quem in ["Detetive", "Narrador"]:
+	elif quem in ["Detetive", "Narrador", "Pensamento"]:
 		var cara := det + Vector3(0, 1.62, 0)
 		_olho = cara + lado * 1.35 + linha * 0.95 + Vector3(0, -0.02, 0)
 		_alvo = cara + linha * 0.12 + Vector3(0, -0.24, 0)
@@ -1206,6 +1237,7 @@ func _poeira(ci: CanvasItem) -> void:
 
 
 func _desenhar_tela(ci: CanvasItem) -> void:
+	fase.desenhar(ci)
 	if not _duelo.is_empty():
 		_desenhar_duelo(ci)
 		return

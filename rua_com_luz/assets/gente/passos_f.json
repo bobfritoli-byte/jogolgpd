@@ -40,5 +40,10 @@
   "dur": 6.633,
   "metros": 0.0,
   "ciclo": true
+ },
+ "mesa": {
+  "dur": 8.633,
+  "metros": 0.0,
+  "ciclo": true
  }
 }

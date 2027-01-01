@@ -743,6 +743,14 @@ func _criar_sons() -> void:
 		var bate := pow(absf(sin(PI * 13.0 * q + sin(q * 9.0))), 6.0)
 		asas.append(randf_range(-1, 1) * bate * 0.34 * (1.0 - q / 1.1) * minf(1.0, q * 30.0))
 	_sons["asas"] = _wav(asas, taxa)
+	# Rádio antigo procurando a estação.
+	var chiado := PackedFloat32Array()
+	var fc := 0.0
+	for i in int(taxa * 1.5):
+		var q := i / float(taxa)
+		fc += (rng.randf_range(-1.0, 1.0) - fc) * (0.25 + 0.2 * sin(q * 7.0))
+		chiado.append((fc * 0.8 + 0.16 * sin(TAU * (700.0 + 420.0 * sin(q * 5.0)) * q)) * 0.55 * minf(1.0, q * 12.0) * clampf((1.5 - q) * 3.0, 0.0, 1.0))
+	_sons["chiado"] = _wav(chiado, taxa)
 	_sons["lata"] = _tom([1870, 2430, 1540, 2110], 0.045, "quadrada", 0.16)
 	_sons["telefone"] = _tom([440, 480, 440, 480, 440, 480], 0.09, "quadrada", 0.14)
 
