@@ -45,6 +45,17 @@ const CAMINHO := [
 	["lourdes", "na", "pagou a", ["boleto"]],
 ]
 
+## Tudo o que muda de uma fase para outra, num pacote só.
+const FASE1 := {"centros": CENTROS, "ligacoes": LIGACOES, "volta": VOLTA, "caminho": CAMINHO,
+	"rotulos": {0: Vector2(34, 4), 4: Vector2(-34, 4)},
+	"conclusao": "O dado saiu da Previdência por uma senha emprestada, virou lista, virou voz no telefone e terminou no bolso da NA Cobranças."}
+
+var centros: Dictionary = CENTROS
+var ligacoes: Dictionary = LIGACOES
+var volta: Dictionary = VOLTA
+var caminho: Array = CAMINHO
+var rotulos := {}
+var conclusao := ""
 var feitas: Array = []            # pistas já ligadas
 var pendentes: Array = []
 var atual := ""
@@ -62,13 +73,19 @@ var _botao: Button
 var _icones := {}
 
 
-func abrir(pistas: Array, ja: Array, icone: Callable) -> void:
+func abrir(pistas: Array, ja: Array, icone: Callable, quadro: Dictionary = FASE1) -> void:
+	centros = quadro["centros"]
+	ligacoes = quadro["ligacoes"]
+	volta = quadro["volta"]
+	caminho = quadro["caminho"]
+	rotulos = quadro["rotulos"]
+	conclusao = quadro["conclusao"]
 	layer = 15
 	Jogo.bloquear()
 	feitas = ja.duplicate()
-	for p in LIGACOES:
+	for p in ligacoes:
 		if pistas.has(p):
-			_icones[p] = icone.call("porta_retrato" if p == "foto" else p) if p != "tiao" else null
+			_icones[p] = icone.call("porta_retrato" if p == "foto" else p) if not p in ["tiao", "cida"] else null
 			if not feitas.has(p):
 				pendentes.append(p)
 	for p in feitas:
@@ -100,12 +117,12 @@ func _proxima() -> void:
 		return
 	atual = pendentes.pop_front()
 	_idade[atual] = _t
-	_legenda = "%s. A quem esta prova se liga?" % LIGACOES[atual][0]
+	_legenda = "%s. A quem esta prova se liga?" % ligacoes[atual][0]
 	Jogo.som("blip", -4.0)
 
 
 func _lugar(c: String) -> Vector2:
-	return Vector2(CENTROS[c][1], CENTROS[c][2]) + Vector2(sin(_t * 0.7 + CENTROS[c][1]), cos(_t * 0.6 + CENTROS[c][2])) * 2.0
+	return Vector2(centros[c][1], centros[c][2]) + Vector2(sin(_t * 0.7 + centros[c][1]), cos(_t * 0.6 + centros[c][2])) * 2.0
 
 
 func cabeca() -> Vector2:
@@ -113,20 +130,20 @@ func cabeca() -> Vector2:
 
 
 func _satelite(p: String) -> Vector2:
-	return _lugar(LIGACOES[p][1]) + VOLTA[p]
+	return _lugar(ligacoes[p][1]) + volta[p]
 
 
 func ligar(c: String) -> void:
 	if atual == "" or _saindo:
 		return
-	if LIGACOES[atual][1] != c:
+	if ligacoes[atual][1] != c:
 		_erro = 0.5
 		_legenda = ["Não. Essa ponta não fecha.", "Forçando a barra, velho. Olhe de novo.", "A Zaíra riria dessa."][randi() % 3]
 		Jogo.som("erro", -6.0)
 		return
 	feitas.append(atual)
 	_idade[atual] = _t
-	_legenda = LIGACOES[atual][3]
+	_legenda = ligacoes[atual][3]
 	atual = ""
 	Jogo.som("acerto", -3.0)
 	await get_tree().create_timer(1.9).timeout
@@ -139,13 +156,13 @@ func provado(passo: Array) -> bool:
 
 
 func _fechar_conta() -> void:
-	completo = CAMINHO.all(provado)
+	completo = caminho.all(provado)
 	if completo and _conclui < 0.0:
 		_conclui = _t
-		_legenda = "O dado saiu da Previdência por uma senha emprestada, virou lista, virou voz no telefone e terminou no bolso da NA Cobranças."
+		_legenda = conclusao
 		Jogo.som("vitoria", -3.0)
 	elif not completo:
-		var faltam := LIGACOES.size() - feitas.size()
+		var faltam := ligacoes.size() - feitas.size()
 		_legenda = "É o que eu tenho até agora. Ainda faltam provas lá fora (%d)." % faltam
 
 
@@ -177,7 +194,7 @@ func _input(ev: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		var melhor := ""
 		var perto := 46.0
-		for c in CENTROS:
+		for c in centros:
 			var d := _lugar(c).distance_to(p)
 			if d < perto:
 				perto = d
@@ -187,12 +204,12 @@ func _input(ev: InputEvent) -> void:
 		elif atual == "":
 			for f in feitas:
 				if _satelite(f).distance_to(p) < 22.0:
-					_legenda = LIGACOES[f][3]
+					_legenda = ligacoes[f][3]
 	elif ev is InputEventKey and ev.pressed and not ev.echo:
 		var k: int = ev.physical_keycode - KEY_1
-		if k >= 0 and k < CENTROS.size():
+		if k >= 0 and k < centros.size():
 			get_viewport().set_input_as_handled()
-			ligar(CENTROS.keys()[k])
+			ligar(centros.keys()[k])
 		elif ev.physical_keycode == KEY_ESCAPE:
 			sair()
 
@@ -246,7 +263,7 @@ func _desenhar(ci: CanvasItem) -> void:
 		ci.draw_circle(ps[i], 1.2, Color(0.7, 0.7, 1.0, 0.4 * entra))
 	var cab := cabeca()
 	# os centros nascem da cabeça
-	var nomes := CENTROS.keys()
+	var nomes := centros.keys()
 	var pos := {}
 	for i in nomes.size():
 		var k := smoothstep(0.3 + i * 0.14, 1.2 + i * 0.14, _t)
@@ -254,8 +271,8 @@ func _desenhar(ci: CanvasItem) -> void:
 		ci.draw_line(cab, pos[nomes[i]], Color(0.7, 0.6, 1.0, 0.13 * k), 1.0)
 	# caminho do dado
 	var f := ThemeDB.fallback_font
-	for i in CAMINHO.size():
-		var e: Array = CAMINHO[i]
+	for i in caminho.size():
+		var e: Array = caminho[i]
 		if not provado(e):
 			continue
 		var quanto := 1.0
@@ -265,17 +282,17 @@ func _desenhar(ci: CanvasItem) -> void:
 			var c := Color(1.0, 0.84, 0.35, 1.0 if _conclui >= 0.0 else 0.45)
 			_fio(ci, pos[e[0]], pos[e[1]], c, 2.6 if _conclui >= 0.0 else 1.2, quanto)
 			if quanto >= 1.0:
-				_escrever(ci, (pos[e[0]] + pos[e[1]]) / 2.0 + {0: Vector2(34, 4), 4: Vector2(-34, 4)}.get(i, Vector2(0, -12)), e[2], 10, Color(1.0, 0.9, 0.55))
+				_escrever(ci, (pos[e[0]] + pos[e[1]]) / 2.0 + rotulos.get(i, Vector2(0, -12)), e[2], 10, Color(1.0, 0.9, 0.55))
 	# provas ligadas
 	for p in feitas:
-		var c: String = LIGACOES[p][1]
+		var c: String = ligacoes[p][1]
 		var idade := _t - float(_idade.get(p, -9.0))
 		var k := smoothstep(0.0, 0.6, idade)
 		var onde: Vector2 = Vector2(320, 262).lerp(_satelite(p), 1.0 - pow(1.0 - k, 3.0))
-		_fio(ci, onde, pos[c], Color(CENTROS[c][3], 0.8), 1.2, k, false)
-		_prova(ci, p, onde, 12.0, CENTROS[c][3], idade < 2.0)
+		_fio(ci, onde, pos[c], Color(centros[c][3], 0.8), 1.2, k, false)
+		_prova(ci, p, onde, 12.0, centros[c][3], idade < 2.0)
 	for i in nomes.size():
-		var c: Array = CENTROS[nomes[i]]
+		var c: Array = centros[nomes[i]]
 		var chama := atual != "" and _t > 1.6
 		_bolha(ci, pos[nomes[i]], 17.0 + (1.5 * sin(_t * 4.0) if chama else 0.0), c[3], 1.0 if chama else 0.8)
 		ci.draw_string(f, pos[nomes[i]] + Vector2(-20, 5), str(i + 1), HORIZONTAL_ALIGNMENT_CENTER, 40, 13, c[3])
@@ -290,7 +307,7 @@ func _desenhar(ci: CanvasItem) -> void:
 	ci.draw_rect(Rect2(0, 292, 640, 68), Color(0.03, 0.02, 0.07, 0.86 * entra))
 	ci.draw_rect(Rect2(0, 292, 640, 1), Color(0.75, 0.55, 1.0, 0.7 * entra))
 	ci.draw_multiline_string(f, Vector2(14, 311), _legenda, HORIZONTAL_ALIGNMENT_LEFT, 612 if _legenda.length() < 90 else 456, 13, 3, Color(0.93, 0.9, 1.0, entra))
-	_escrever(ci, Vector2(14, 350), "Provas ligadas: %d de %d" % [feitas.size(), LIGACOES.size()], 10, Color(1.0, 0.85, 0.5, entra), false)
+	_escrever(ci, Vector2(14, 350), "Provas ligadas: %d de %d" % [feitas.size(), ligacoes.size()], 10, Color(1.0, 0.85, 0.5, entra), false)
 
 
 func _prova(ci: CanvasItem, p: String, onde: Vector2, r: float, c: Color, destaque: bool) -> void:
@@ -303,4 +320,4 @@ func _prova(ci: CanvasItem, p: String, onde: Vector2, r: float, c: Color, destaq
 		ci.draw_circle(onde + Vector2(0, -r * 0.2), r * 0.27, c)
 		ci.draw_arc(onde + Vector2(0, r * 0.55), r * 0.45, PI, TAU, 14, c, 2.0)
 	if destaque or r < 15.0:
-		_escrever(ci, onde + Vector2(0, r + 9.0), LIGACOES[p][0], 11 if r > 15.0 else 9, Color(1, 1, 1, 0.95 if destaque else 0.75))
+		_escrever(ci, onde + Vector2(0, r + 9.0), ligacoes[p][0], 11 if r > 15.0 else 9, Color(1, 1, 1, 0.95 if destaque else 0.75))

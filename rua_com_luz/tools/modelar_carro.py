@@ -298,10 +298,10 @@ def lataria(leve, bmesh, B, uvb, ESC, VV):
     return bm
 
 
-def modelar(leve=False):
+def modelar(leve=False, capo=False):
     """leve: menos faces, para o Modo leve; as normais continuam as da malha cheia."""
     import bpy, bmesh
-    from mathutils import Vector
+    from mathutils import Matrix, Vector
     from mathutils.bvhtree import BVHTree
     from mathutils.geometry import barycentric_transform
     bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -438,6 +438,44 @@ def modelar(leve=False):
             poli([C(.040, g0, 2.392), C(.040, g1, 2.392), C(.033, g1, 2.392), C(.033, g0, 2.392)], "cromo", [(0, 0, 1)] * 4)
             poli([C(.033, g0, 2.40), C(.033, g1, 2.40), (l * .47, .275, 2.38)], "arco")
     bloco((0, 1.462, .93), (.035, .060, .17), "lata", .8, lambda p: (p[0], p[1], p[2] + p[1] * .9))
+    if capo:  # capô levantado, com o motor à mostra (o carro enguiçado da fase 2)
+        DE, ATE = 8, 22                      # estações do recorte
+        tampa, resto = [], []
+        for t in lisos:
+            us_ = [u.x * ATLAS[0] / LARG for _, _, u in t]; vs_u = [(1 - u.y) * ATLAS[1] / ALT for _, _, u in t]
+            den = lambda q: .5 / LARG + U[q] * ESC
+            (tampa if min(us_) > den(DE) - 1e-4 and max(us_) < den(ATE) + 1e-4 and max(vs_u) < VV[3 * POR] + 1e-4 else resto).append(t)
+        lisos[:] = resto
+        eixo = B((0, float(topo(-1.0)) - .01, ESTACOES[ATE]))
+        gira = Matrix.Rotation(math.radians(56), 3, "X")
+        escuro = Vector(amostra("fosco"))
+        for t in tampa:
+            q = [(eixo + gira @ (p - eixo), gira @ n, u) for p, n, u in t]
+            lisos.append(q)
+            partes.append([(p - n * .018, -n, escuro) for p, n, u in q][::-1])      # forro
+        # cofre do motor
+        for x0, z0, x1, z1 in ((-.64, -2.14, .64, -2.14), (.64, -2.14, .70, -1.02), (.70, -1.02, -.70, -1.02), (-.70, -1.02, -.64, -2.14)):
+            poli([(x0, .30, z0), (x1, .30, z1), (x1, .83 if z1 < -2 else .93, z1), (x0, .83 if z0 < -2 else .93, z0)], "arco")
+        poli([(-.68, .46, -2.14), (.68, .46, -2.14), (.68, .46, -1.02), (-.68, .46, -1.02)], "arco")
+        bloco((-.04, .70, -1.56), (.62, .26, .50), "aro_claro", .45)
+        bloco((-.04, .835, -1.56), (.52, .07, .40), "fosco", .5)
+        bloco((-.04, .872, -1.56), (.30, .02, .07), "cromo", .6)
+        bloco((.47, .73, -1.24), (.22, .22, .28), "fosco", .25)                       # bateria
+        for z in (-1.32, -1.16): bloco((.47, .855, z), (.04, .04, .04), "pisca" if z < -1.2 else "cromo", .6)
+        bloco((-.50, .76, -1.26), (.18, .20, .24), "disco", .6)                        # água
+        bloco((-.50, .875, -1.26), (.07, .04, .07), "pisca", .8)
+        bloco((.0, .70, -2.04), (1.05, .22, .07), "disco", .3)                         # radiador
+        bloco((.44, .74, -1.78), (.26, .20, .34), "aro", .7)                           # filtro
+        for pts in ([(-.42, .74, -2.0), (-.44, .84, -1.84), (-.34, .84, -1.66)], [(.30, .80, -1.78), (.18, .87, -1.70), (.12, .84, -1.58)], [(-.48, .80, -1.38), (-.40, .88, -1.50), (-.28, .84, -1.56)]):
+            for a, b in zip(pts, pts[1:]):
+                a, b = Vector(a), Vector(b); t = (b - a).normalized(); u1 = t.cross(Vector((0, 1, 0))).normalized(); u2 = t.cross(u1)
+                for k in range(7):
+                    g0, g1 = 2 * math.pi * k / 7, 2 * math.pi * (k + 1) / 7
+                    d0, d1 = u1 * math.cos(g0) + u2 * math.sin(g0), u1 * math.cos(g1) + u2 * math.sin(g1)
+                    poli([a + d0 * .03, a + d1 * .03, b + d1 * .03, b + d0 * .03], "aro", [d0, d1, d1, d0])
+        a, b = Vector((.60, .86, -1.95)), Vector((.52, 1.50, -1.62))                  # vareta
+        for d, e in ((Vector((.008, 0, 0)), Vector((0, 0, .008))), (Vector((0, 0, .008)), Vector((-.008, 0, 0))), (Vector((-.008, 0, 0)), Vector((0, 0, -.008))), (Vector((0, 0, -.008)), Vector((.008, 0, 0)))):
+            poli([a + d, a + e, b + e, b + d], "cromo")
     # placas
     x, y, w, h = PLACA
     cantos = [(x / ATLAS[0], 1 - (y + h) / ATLAS[1]), ((x + w) / ATLAS[0], 1 - (y + h) / ATLAS[1]), ((x + w) / ATLAS[0], 1 - y / ATLAS[1]), (x / ATLAS[0], 1 - y / ATLAS[1])]
@@ -465,10 +503,11 @@ def modelar(leve=False):
     bpy.data.objects.remove(ob)
     fim = bpy.data.objects.new("seda_prata", fm); bpy.context.collection.objects.link(fim)
     print("leve" if leve else "cheia", "triângulos:", len(fs), "vértices:", len(vs_))
-    bpy.ops.export_scene.gltf(filepath=f"{SAIDA}/seda_{'leve' if leve else 'prata'}.glb", export_format="GLB", export_normals=True, export_texcoords=True, export_materials="NONE", export_yup=True)
+    bpy.ops.export_scene.gltf(filepath=f"{SAIDA}/seda_{'capo' if capo else 'leve' if leve else 'prata'}.glb", export_format="GLB", export_normals=True, export_texcoords=True, export_materials="NONE", export_yup=True)
 
 
 if __name__ == "__main__":
     atlas()
     modelar()
     modelar(True)
+    modelar(True, True)

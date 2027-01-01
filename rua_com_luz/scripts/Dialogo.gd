@@ -20,6 +20,13 @@ const PERSONAGENS := {
 	"Ivone": {"cor": Color(0.65, 0.75, 1.0), "pasta": ""},
 	"Zaíra": {"cor": Color(0.82, 0.62, 1.0), "imagem": "historia/zaira_rosto"},
 	"Rodgers": {"cor": Color(0.5, 0.72, 1.0), "imagem": "historia/rodgers_rosto"},
+	"Otávio": {"cor": Color(0.72, 0.82, 0.70), "imagem": "historia/rosto/gerente"},
+	"Jéferson": {"cor": Color(1.0, 0.58, 0.48), "imagem": "historia/rosto/jeferson"},
+	"Dona Cida": {"cor": Color(1.0, 0.85, 0.55), "imagem": "historia/rosto/cida"},
+	"Seu Jair": {"cor": Color(0.70, 0.78, 0.92), "imagem": "historia/rosto/vigia"},
+	"Conta Corrente": {"cor": Color(0.85, 0.62, 1.0), "imagem": "historia/rosto/corrente"},
+	"Ajudante nº 1": {"cor": Color(0.45, 0.75, 1.0), "imagem": "historia/rosto/ajudante_a"},
+	"Ajudante nº 2": {"cor": Color(1.0, 0.55, 0.95), "imagem": "historia/rosto/ajudante_b"},
 	"Voz no telefone": {"cor": Color(1.0, 0.38, 0.85), "pasta": ""},
 }
 const VELOCIDADE := 55.0

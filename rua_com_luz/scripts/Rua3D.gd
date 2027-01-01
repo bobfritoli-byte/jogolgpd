@@ -26,6 +26,9 @@ var _agua: ShaderMaterial
 ## pintada no atlas), nada de copiar a tela para o reflexo e cada quarteirão
 ## fundido em poucas malhas. São umas 40 chamadas de desenho em vez de 1000.
 var leve := false
+var dia := false                  # luz de manhã: sombras claras e prédios mais vivos
+var tom_atlas := Color.WHITE
+var cor_parede := Color(0.17, 0.15, 0.2)
 var _soltas := {}                 # malha -> vértices prontos para fundir
 var _prontos := {}                # veículos já fundidos, para repetir
 
@@ -183,7 +186,9 @@ func _somar(malha: Mesh, mat: Material, t: Transform3D, lotes: Dictionary) -> vo
 		for i in range(0, cores.size(), 3):
 			var n := (t.basis * ns[i]).normalized()
 			var f := 0.5 + 0.28 * maxf(n.y, 0.0) + 0.14 * absf(n.z)
-			var tom := Color(c.r * f * 0.94, c.g * f * 0.95, minf(1.0, c.b * f * 1.12))
+			if dia:
+				f = 0.72 + 0.28 * n.y * (1.0 if n.y > 0.0 else 0.6) + 0.16 * absf(n.z)
+			var tom := Color(c.r * f * 0.94, c.g * f * 0.95, minf(1.0, c.b * f * 1.12)) if not dia else Color(minf(1.0, c.r * f), minf(1.0, c.g * f), minf(1.0, c.b * f * 1.03))
 			cores[i] = tom
 			cores[i + 1] = tom
 			cores[i + 2] = tom
@@ -210,6 +215,7 @@ func _final(tipo: String) -> StandardMaterial3D:
 			m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST_WITH_MIPMAPS
 			m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
 			m.alpha_scissor_threshold = 0.4
+			m.albedo_color = tom_atlas
 		m.vertex_color_use_as_albedo = true
 		m.vertex_color_is_srgb = true
 		_mat[id] = m
@@ -621,7 +627,7 @@ func _predio(no: Node3D, p: Array, s: float, onde: Transform3D, rng: RandomNumbe
 		placa(casa, tam, Vector3(0, tam.y / 2.0, 0), _fachada(p[0], false))
 		placa(casa, tam, Vector3(0, tam.y / 2.0, 0.03), _fachada(p[0], true))
 	var baixo: bool = p[0] in ["sobrados", "clinica"]
-	var parede := cor(Color(0.17, 0.15, 0.2))
+	var parede := cor(cor_parede)
 	var alto := tam.y - 1.6 if baixo else tam.y + rng.randi_range(0, 2) * 1.4
 	caixa(casa, Vector3(snappedf(larg, 0.1), snappedf(alto + 2.0, 0.1), 9.0), Vector3(0, alto / 2.0 - 1.0, -4.55), parede)
 	if not baixo:

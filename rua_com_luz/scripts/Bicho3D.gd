@@ -33,6 +33,28 @@ func _montar() -> void:
 	_anim.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
 	for n in _anim.get_animation_list():
 		_anim.get_animation(n).loop_mode = Animation.LOOP_LINEAR
+	_material = material_de("rua")
+	for m in corpo.find_children("*", "MeshInstance3D", true, false):
+		m.material_override = _material
+		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		m.extra_cull_margin = 1.0
+	_anim.play("parado")
+	_anim.seek(randf() * 2.0, true)
+	_tocando = "parado"
+
+
+func iluminar(fontes: Array) -> void:
+	var nota := 0.0
+	for f in fontes:
+		var forca: float = (f[1].r + f[1].g + f[1].b) / (1.0 + global_position.distance_squared_to(f[0]) * 0.09)
+		if forca > nota:
+			nota = forca
+			_material.set_shader_parameter("ponto", f[0])
+			_material.set_shader_parameter("cor_ponto", Vector3(f[1].r, f[1].g, f[1].b))
+
+
+## Material de bicho com a luz do lugar; a capivara da Fase 2 também usa.
+static func material_de(lugar: String) -> ShaderMaterial:
 	if _sombreador == null:
 		_sombreador = Shader.new()
 		_sombreador.code = """
@@ -53,25 +75,22 @@ void fragment() {
 	ALBEDO = pow(COLOR.rgb, vec3(0.9)) * luz * 1.15;
 }
 """
-	_material = ShaderMaterial.new()
-	_material.shader = _sombreador
-	for m in corpo.find_children("*", "MeshInstance3D", true, false):
-		m.material_override = _material
-		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		m.extra_cull_margin = 1.0
-	_anim.play("parado")
-	_anim.seek(randf() * 2.0, true)
-	_tocando = "parado"
+	var m := ShaderMaterial.new()
+	m.shader = _sombreador
+	_clarear(m, lugar)
+	return m
 
 
-func iluminar(fontes: Array) -> void:
-	var nota := 0.0
-	for f in fontes:
-		var forca: float = (f[1].r + f[1].g + f[1].b) / (1.0 + global_position.distance_squared_to(f[0]) * 0.09)
-		if forca > nota:
-			nota = forca
-			_material.set_shader_parameter("ponto", f[0])
-			_material.set_shader_parameter("cor_ponto", Vector3(f[1].r, f[1].g, f[1].b))
+static func _clarear(m: ShaderMaterial, lugar: String) -> void:
+	if lugar == "rua":
+		return  # a noite já é o padrão do sombreador
+	var a: Array = Boneco3D.AMBIENTES[lugar]
+	m.set_shader_parameter("geral", Vector3(a[0].r, a[0].g, a[0].b))
+	m.set_shader_parameter("cima", Vector3(a[1].r, a[1].g, a[1].b))
+
+
+func ambiente(lugar: String) -> void:
+	_clarear(_material, lugar)
 
 
 func encarar(dir: Vector3) -> void:

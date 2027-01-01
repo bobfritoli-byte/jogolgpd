@@ -736,6 +736,13 @@ func _criar_sons() -> void:
 	_sons["latido"] = _wav(au, taxa)
 	_sons["miado"] = _wav(gato, taxa)
 	_sons["chute"] = _tom([95, 60], 0.09, "seno", 0.7)
+	# Revoada: batidas de asa rápidas que se afastam.
+	var asas := PackedFloat32Array()
+	for i in int(taxa * 1.1):
+		var q := i / float(taxa)
+		var bate := pow(absf(sin(PI * 13.0 * q + sin(q * 9.0))), 6.0)
+		asas.append(randf_range(-1, 1) * bate * 0.34 * (1.0 - q / 1.1) * minf(1.0, q * 30.0))
+	_sons["asas"] = _wav(asas, taxa)
 	_sons["lata"] = _tom([1870, 2430, 1540, 2110], 0.045, "quadrada", 0.16)
 	_sons["telefone"] = _tom([440, 480, 440, 480, 440, 480], 0.09, "quadrada", 0.14)
 

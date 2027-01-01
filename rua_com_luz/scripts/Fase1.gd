@@ -1,5 +1,5 @@
 class_name Fase1
-extends RefCounted
+extends Fase
 ## Fase 1 do Modo História: "A ligação que sabia tudo". Lugares, papéis, falas e
 ## a ordem das coisas. Pessoas, empresas e o órgão são inventados; o que aconteceu
 ## de verdade está em REAL, com as fontes.
@@ -80,9 +80,46 @@ const PAPEIS := {
 
 const REAL := "ACONTECEU DE VERDADE\n• Entre agosto e setembro de 2022, um incidente de segurança num sistema de benefícios do INSS (o SISBEN) expôs CPF, dados bancários e data de nascimento.\n• O INSS não avisou as pessoas e alegou \"inviabilidade técnica\". A ANPD não aceitou: em fevereiro de 2024 publicou a sanção, que obrigou o instituto a divulgar a infração por 60 dias no site e no aplicativo.\n• O INSS recorreu, e a ANPD negou o recurso em julho de 2024.\n\nÉ INVENÇÃO DO JOGO\nDona Lourdes, a Previdência de Nova Aurora, a NA Cobranças, a senha do convênio e o golpe. As fontes não dizem que um golpe assim tenha saído daquele vazamento.\n\nFontes: Migalhas (5/2/2024) e Mobile Time (26/7/2024)."
 
-var h: Historia
-var etapa := CHEGAR
-var pistas: Array = []
+
+func _init() -> void:
+	numero = 1
+	titulo = "FASE 1 · A LIGAÇÃO QUE SABIA TUDO"
+	convite = "Protótipo do Modo História\n\nEnganaram a Dona Lourdes, a mulher que criou você. O homem do telefone sabia o CPF, o benefício e até o banco dela.\n\nProcure objetos, leia com atenção e descubra de onde saíram esses dados."
+	papeis = PAPEIS
+	total = TOTAL
+	fim = FIM
+	quadro = Mente.FASE1
+	salas = ["casa", "agencia", "tenda"]
+	portas = {"casa": "sobrados", "agencia": "cambio", "tenda": "tenda"}
+	entradas = {"casa": Vector3(-4.0, 0, 1.3), "agencia": Vector3(4.6, 0, 1.3), "tenda": Vector3(1.0, 0, 0.8)}
+	inicio = [Vector3(5.9, 0, -88.0), Vector3(-0.4, 0, -1)]
+	meias = {"casa": 5.1, "agencia": 5.6, "tenda": 3.35}
+	meias_camera = {"casa": 2.7, "agencia": 3.0, "tenda": 0.7}
+	pisos = {"casa": "madeira", "agencia": "piso", "tenda": "madeira"}
+	pensar_em = {"pos": Vector3(0, 0, 1.42), "olha": Vector3(0, 0, 1), "fixa": [Vector3(0.0, 1.5, 4.0), Vector3(0.0, 1.34, 1.45)], "volta": Vector3(0.9, 0, 1.5), "virado": Vector3(0.6, 0, 1), "alma": Vector3(0.72, 0, 0.75), "alma_olha": Vector3(-0.35, 0, 1)}
+
+
+func enfeitar() -> void:
+	h._enfeitar_rua()
+
+
+func mover(dt: float, quem: String) -> void:
+	h._mover_bar(dt, quem)
+	h._mover_bichos(dt)
+
+
+func trilha_de(lugar: String) -> String:
+	return "zaira" if lugar == "tenda" else "ultima_ficha"
+
+
+func guardar() -> Dictionary:
+	return super().merged({"tenda": tenda_vista})
+
+
+func recuperar(ler: Callable) -> void:
+	super(ler)
+	tenda_vista = ler.call("tenda", false)
+
 
 
 # ---------------------------------------------------------------- andamento
@@ -143,8 +180,6 @@ const CRACHA := Vector3(0.9, 0.05, -108.6)
 var _largou := false
 var tenda_vista := false
 var ouviu_bar := false
-var conhece_rodgers := false
-var caramelo := false             # já fez carinho: agora ele segue o detetive
 
 
 func pontos(lugar: String) -> Array:
@@ -173,7 +208,7 @@ func pontos(lugar: String) -> Array:
 				_olhar(Vector3(-6.6, 0.9, -113.7), "Olhar o gato na mesa", ["Um gato laranja, dono da mesa três. O garçom já desistiu de cobrar."]),
 			]
 			if not caramelo:
-				l.append({"id": "caramelo", "bicho": "caramelo", "pos": Vector3(-5.6, 0.4, -109.6), "texto": "Fazer carinho", "acao": _caramelo, "alto": 0.5, "raio": 1.6, "peso": 0.2})
+				l.append({"id": "caramelo", "bicho": "caramelo", "pos": Vector3(-5.6, 0.4, -109.6), "texto": "Fazer carinho", "acao": _fazer_carinho, "alto": 0.5, "raio": 1.6, "peso": 0.2})
 			if _largou and not pistas.has("cracha"):
 				l.append(_papel("cracha", CRACHA, "Pegar o crachá"))
 		"casa":
@@ -245,23 +280,6 @@ func _pensar() -> void:
 	if completo and etapa == PENSAR:
 		_avancar(CONTAR)
 		await _falar([["Detetive", "Agora eu tenho a história inteira. Falta contar para quem mais precisa ouvir."]])
-
-
-func _papel(id: String, pos: Vector3, texto: String) -> Dictionary:
-	return {"id": id, "img": id, "pos": pos, "texto": texto, "item": true, "acao": _examinar.bind(id)}
-
-
-func _olhar(pos: Vector3, texto: String, falas: Array) -> Dictionary:
-	return {"id": texto, "pos": pos, "texto": texto, "acao": func(): await _falar(falas.map(func(f): return ["Detetive", f]))}
-
-
-func _falar(linhas: Array) -> void:
-	await Jogo.dialogo.falar(linhas)
-
-
-func _avancar(e: int) -> void:
-	etapa = e
-	h.hud.objetivo(objetivo())
 
 
 func _examinar(id: String) -> void:
@@ -343,16 +361,6 @@ func _porta_agencia() -> void:
 		await _falar([["Detetive", "Agência da Previdência. Antes preciso saber o que perguntar. Primeiro, a Dona Lourdes."]])
 		return
 	h.entrar("agencia")
-
-
-func _caramelo() -> void:
-	Jogo.som("latido", -4.0)
-	await _falar([
-		["Detetive", "Um caramelo. Toda rua do Brasil tem um."],
-		["Detetive", "Sem coleira, sem cadastro, sem CPF. O único desta cidade que ninguém consegue vazar."],
-		["Narrador", "Ele abanou o rabo. Pelo visto, você acaba de ganhar um parceiro."],
-	])
-	caramelo = true
 
 
 func _gato() -> void:
@@ -532,16 +540,6 @@ func _celia() -> void:
 			await _falar([["Célia", "Diga à Dona Lourdes que eu sinto muito. De verdade."]])
 
 
-func _pergunta(quem: String, p: String, opcoes: Array, certa: int, erro: Array) -> void:
-	while true:
-		var r: int = await Jogo.dialogo.escolher(quem, p, opcoes)
-		if r == certa:
-			Jogo.som("acerto")
-			return
-		Jogo.som("erro")
-		await _falar([["Detetive", erro[r]]])
-
-
 func _final() -> void:
 	await _falar([["Dona Lourdes", "E então? Descobriu alguma coisa?"]])
 	await _pergunta("Dona Lourdes", "Como aquele homem sabia tudo de mim?",
@@ -572,6 +570,7 @@ func encerrar() -> void:
 	h.fechar_janela()
 	Jogo.som("blip")
 	var minutos := maxi(1, roundi(h.tempo / 60.0))
-	h.janela("FIM DA FASE 1", "Pistas encontradas: %d de %d\n%s\n\nIsto é um protótipo: a Fase 2 segue o dinheiro até o banco." % [pistas.size(), TOTAL, "Você achou tudo. A Dona Lourdes ficaria orgulhosa." if pistas.size() == TOTAL else "Ainda ficou coisa para achar na casa, na rua ou na agência."], [
+	h.janela("FIM DA FASE 1", "Pistas encontradas: %d de %d\n%s\n\nO dinheiro foi para algum lugar. Na Fase 2, você vai atrás dele." % [pistas.size(), TOTAL, "Você achou tudo. A Dona Lourdes ficaria orgulhosa." if pistas.size() == TOTAL else "Ainda ficou coisa para achar na casa, na rua ou na agência."], [
+		["Seguir o dinheiro: Fase 2", func(): h.trocar_fase(2)],
 		["Voltar ao início", func(): Jogo.ir("res://cenas/Titulo.tscn")],
 		["Jogar de novo", func(): Jogo.ir("res://cenas/Historia.tscn")]])

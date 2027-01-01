@@ -2,7 +2,7 @@ class_name Historia
 extends Node
 ## Modo História em 3ª pessoa: andar pela quadra, entrar nos lugares, procurar
 ## objetos e juntar anotações. Aqui fica a mecânica; o enredo, os papéis e as
-## conversas da fase estão em Fase1.gd.
+## conversas ficam em Fase1.gd, Fase2.gd...
 
 const ARQ := "user://historia.cfg"
 const RAIO := 0.32
@@ -12,7 +12,9 @@ const CORRER := 3.75
 
 signal chegou(lugar: String)
 
-var fase: Fase1
+static var qual := 1              # a fase escolhida
+
+var fase: Fase
 var lugar := ""
 var pos := Vector3.ZERO
 var olhando := Vector3(0, 0, -1)
@@ -47,6 +49,7 @@ var _manche := Vector2.ZERO
 var _passeio: Array = []          # pedestres: {no, pasta, x, s, de, ate, dir}
 var _capuz := {}
 var _bar := {}                    # nome na conversa -> boneco sentado no bar
+var roda := {}                    # nome na conversa -> boneco, quando há mais de um por perto
 var _garcom: Boneco3D
 var _bichos := {}                 # {no, fig, v, casa, medo}
 var _guia: MeshInstance3D         # a guia do cachorro que passeia
@@ -62,6 +65,9 @@ var grafo: Array = []             # provas já ligadas na cabeça dele
 var _fixa: Array = []             # câmera parada: [olho, alvo]
 var _alma: Boneco3D
 var _pingou := true
+var _vilao := {}                  # {no, fig}: quem veio brigar
+var _duelo := {}                  # {lado, resposta, falta, feitos}: a investida da vez
+var _tremor := 0.0
 
 
 class HudHistoria extends Hud:
@@ -75,11 +81,11 @@ func _ready() -> void:
 	Jogo.trilha("ultima_ficha")
 	_toque = DisplayServer.is_touchscreen_available()
 	_leve = _toque if Perseguicao3D.escolha_leve < 0 else Perseguicao3D.escolha_leve == 1
-	_montar()
-	fase = Fase1.new()
+	fase = Fase2.new() if qual == 2 else Fase1.new()
 	fase.h = self
+	_montar()
 	hud.visible = false
-	_colocar("rua", Vector3(5.9, 0, -88.0), Vector3(-0.4, 0, -1))
+	_colocar("rua", fase.inicio[0], fase.inicio[1])
 	_convidar()
 
 
@@ -99,25 +105,25 @@ func _montar() -> void:
 	_amb = Environment.new()
 	_amb.background_mode = Environment.BG_COLOR
 	_amb.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	_amb.ambient_light_color = Color(0.55, 0.56, 0.85)
-	_amb.ambient_light_energy = 0.72
-	_amb.fog_light_color = Color(0.075, 0.075, 0.16)
-	_amb.fog_density = 0.013
+	_amb.ambient_light_color = fase.luz_geral[0]
+	_amb.ambient_light_energy = fase.luz_geral[1]
+	_amb.fog_light_color = fase.ceu[1]
+	_amb.fog_density = fase.ceu[2]
 	_amb.fog_sky_affect = 0.0
 	var ceu := WorldEnvironment.new()
 	ceu.environment = _amb
 	_mundo.add_child(ceu)
 
-	rua = Quadra3D.new()
-	rua.leve = _leve
+	rua = fase.criar_rua()
+	rua.leve = _leve or rua.leve  # o calçadão é sempre montado do jeito leve
 	_mundo.add_child(rua)
 	rua.construir()
 	_barreiras["rua"] = rua.barreiras
-	_enfeitar_rua()
-	_dentro = Quadra3D.new()
+	fase.enfeitar()
+	_dentro = fase.criar_rua()
 	_dentro.leve = true  # nos interiores a luz é toda pintada
 	_mundo.add_child(_dentro)
-	for s in ["casa", "agencia", "tenda"]:
+	for s in fase.salas:
 		_barreiras[s] = []
 		_salas[s] = _dentro.call(s, _barreiras[s])
 		_salas[s].visible = false
@@ -163,14 +169,12 @@ func _montar() -> void:
 
 ## Em que se pisa: muda o som do passo.
 func _piso(p: Vector3) -> String:
-	if lugar in ["casa", "tenda"]:
-		return "madeira"
-	if lugar == "agencia":
-		return "piso"
+	if lugar != "rua":
+		return fase.pisos[lugar]
 	for q in rua.pocas:
 		if absf(-p.z - q["s"]) < q["rz"] and absf(p.x - q["x"]) < q["rx"]:
 			return "poca"
-	return "calcada" if absf(p.x) > Rua3D.MEIA_PISTA else "asfalto"
+	return "calcada" if rua.altura(p) > 0.0 else "asfalto"
 
 
 func _boneco(pai: Node3D, quem: String) -> Boneco3D:
@@ -239,8 +243,8 @@ func _povoar() -> void:
 	_guia = rua.caixa(rua, Vector3(0.012, 0.012, 1.0), Vector3.ZERO, rua.cor(Color(0.8, 0.2, 0.2), 0.6))
 
 
-func _mover_bichos(dt: float) -> void:
-	# o caramelo: depois do primeiro carinho, anda atrás do detetive
+## O caramelo: depois do primeiro carinho, anda ao lado do detetive.
+func _mover_caramelo(dt: float) -> void:
 	var c: Dictionary = _bichos["caramelo"]
 	var no: Node3D = c["no"]
 	# anda do lado, não na frente da câmera
@@ -259,12 +263,16 @@ func _mover_bichos(dt: float) -> void:
 	if c["v"] > 0.05:
 		var antes := no.position
 		var p := _desviar(no.position + falta.normalized() * c["v"] * dt)
-		no.position = Vector3(p.x, move_toward(no.position.y, 0.16 if absf(p.x) > Rua3D.MEIA_PISTA else 0.0, 1.2 * dt), p.z)
+		no.position = Vector3(p.x, move_toward(no.position.y, rua.altura(p), 1.2 * dt), p.z)
 		if longe > 14.0:  # ficou preso: aparece mais perto, fora da vista
 			no.position = pos + Vector3(0, 0, 4.0).rotated(Vector3.UP, giro)
 		c["fig"].mover(dt, Vector2(p.x - antes.x, p.z - antes.z).length() / maxf(dt, 0.0001), falta)
 	else:
 		c["fig"].mover(dt, 0.0, pos - no.position if fase.caramelo or longe < 3.0 else Vector3.ZERO, longe)
+
+
+func _mover_bichos(dt: float) -> void:
+	_mover_caramelo(dt)
 	# o malhado vai na guia, à frente da dona
 	var dona: Dictionary = _passeio[3]
 	var m: Dictionary = _bichos["malhado"]
@@ -298,6 +306,10 @@ func _mover_bichos(dt: float) -> void:
 	g["fig"].mover(dt, vg, vai if vg > 0.0 else (-dg if dg.length() < 5.0 else Vector3.ZERO), dg.length())
 	var l: Dictionary = _bichos["gato_laranja"]
 	l["fig"].mover(dt, 0.0, Vector3.ZERO, l["no"].position.distance_to(pos))
+	_ver_bichos()
+
+
+func _ver_bichos() -> void:
 	for b in _bichos.values():
 		b["no"].visible = absf(b["no"].position.z - pos.z) < (20.0 if _leve else 36.0)
 		if Engine.get_process_frames() % 6 == 0 and b["no"].visible:
@@ -329,18 +341,28 @@ func _exit_tree() -> void:
 
 func _convidar() -> void:
 	var guardado := ConfigFile.new()
-	var tem := guardado.load(ARQ) == OK and int(guardado.get_value("fase1", "etapa", 0)) in range(1, Fase1.FIM)
+	var tem := guardado.load(ARQ) == OK and int(guardado.get_value(_secao(), "etapa", 0)) in range(1, fase.fim)
 	var teclas := "Andar: WASD ou setas · Correr: segure Shift · Olhar em volta: arraste o mouse · Investigar: E · Caderno: Tab · Música: M"
 	if _toque:
 		teclas = "Deite o celular. Polegar esquerdo: um pouco anda, até o fim corre. Arraste do lado direito para olhar em volta e toque em INVESTIGAR."
 	var botoes := [["Continuar", comecar.bind(guardado)], ["Começar do início", comecar]] if tem else [["Começar", comecar]]
-	botoes += [["Modo leve: %s" % ("ligado" if _leve else "desligado"), func():
+	botoes += [["Ir para a Fase %d" % (3 - fase.numero), trocar_fase.bind(3 - fase.numero)], ["Modo leve: %s" % ("ligado" if _leve else "desligado"), func():
 		Perseguicao3D.escolha_leve = 0 if _leve else 1
 		Jogo.som("blip")
 		Jogo.ir("res://cenas/Historia.tscn")], ["Voltar", func():
 		Jogo.som("blip")
 		Jogo.ir("res://cenas/Titulo.tscn")]]
-	janela("FASE 1 · A LIGAÇÃO QUE SABIA TUDO", "Protótipo do Modo História\n\nEnganaram a Dona Lourdes, a mulher que criou você. O homem do telefone sabia o CPF, o benefício e até o banco dela.\n\nProcure objetos, leia com atenção e descubra de onde saíram esses dados.\n\n" + teclas, botoes)
+	janela(fase.titulo, fase.convite + "\n\n" + teclas, botoes)
+
+
+func _secao() -> String:
+	return "fase%d" % fase.numero
+
+
+func trocar_fase(n: int) -> void:
+	qual = n
+	Jogo.som("blip")
+	Jogo.ir("res://cenas/Historia.tscn")
 
 
 func janela(titulo: String, texto: String, botoes: Array, tam := 12) -> void:
@@ -395,17 +417,16 @@ func comecar(guardado: ConfigFile = null) -> void:
 	if Jogo.musica_ligada:
 		Jogo.aviso("Tocando agora: A Última Ficha", Color(1.0, 0.82, 0.4))
 	if guardado:
-		fase.etapa = guardado.get_value("fase1", "etapa")
-		fase.pistas = guardado.get_value("fase1", "pistas")
-		tempo = guardado.get_value("fase1", "tempo")
-		Jogo.caderno = guardado.get_value("fase1", "caderno")
+		var ler := func(chave: String, senao): return guardado.get_value(_secao(), chave, senao)
+		fase.etapa = ler.call("etapa", 0)
+		fase.pistas = ler.call("pistas", [])
+		tempo = ler.call("tempo", 0.0)
+		Jogo.caderno = ler.call("caderno", [])
 		Jogo.caderno_mudou.emit()
-		clareza = guardado.get_value("fase1", "clareza", 100.0)
-		grafo = guardado.get_value("fase1", "grafo", [])
-		fase.caramelo = guardado.get_value("fase1", "caramelo", false)
-		fase.conhece_rodgers = guardado.get_value("fase1", "rodgers", false)
-		fase.tenda_vista = guardado.get_value("fase1", "tenda", false)
-		entrar(guardado.get_value("fase1", "lugar"), true)
+		clareza = ler.call("clareza", 100.0)
+		grafo = ler.call("grafo", [])
+		fase.recuperar(ler)
+		entrar(ler.call("lugar", "rua"), true)
 	else:
 		_ao_chegar()
 		fase.abertura()
@@ -415,8 +436,10 @@ func _salvar() -> void:
 	if not jogando:
 		return
 	var cf := ConfigFile.new()
-	for c in [["etapa", fase.etapa], ["pistas", fase.pistas], ["tempo", tempo], ["caderno", Jogo.caderno], ["lugar", lugar], ["clareza", clareza], ["grafo", grafo], ["tenda", fase.tenda_vista], ["caramelo", fase.caramelo], ["rodgers", fase.conhece_rodgers]]:
-		cf.set_value("fase1", c[0], c[1])
+	cf.load(ARQ)  # o que já há das outras fases continua lá
+	var tudo := fase.guardar().merged({"etapa": fase.etapa, "pistas": fase.pistas, "tempo": tempo, "caderno": Jogo.caderno, "lugar": lugar, "clareza": clareza, "grafo": grafo})
+	for c in tudo:
+		cf.set_value(_secao(), c, tudo[c])
 	cf.save(ARQ)
 
 
@@ -432,12 +455,12 @@ func entrar(novo: String, direto := false) -> void:
 		Jogo.som("porta")
 		await create_tween().tween_property(Jogo._fade, "color:a", 1.0, 0.3).finished
 	if novo == "rua":
-		var porta: Vector3 = rua.portas.get({"casa": "sobrados", "agencia": "cambio", "tenda": "tenda"}.get(antes, ""), Vector3(5.9, 0, -88.0))
+		var porta: Vector3 = rua.portas.get(fase.portas.get(antes, ""), fase.inicio[0])
 		var fora := Vector3(-signf(porta.x), 0, 0)
 		# sai já virado para o outro lado da quadra
 		_colocar("rua", Vector3(porta.x, 0, porta.z) + fora * 0.9, Vector3(0, 0, -1 if antes == "casa" else 1))
 	else:
-		_colocar(novo, {"casa": Vector3(-4.0, 0, 1.3), "agencia": Vector3(4.6, 0, 1.3), "tenda": Vector3(1.0, 0, 0.8)}[novo], Vector3(0.3, 0, 1))
+		_colocar(novo, fase.entradas[novo], Vector3(0.3, 0, 1))
 	_ao_chegar()
 	if not direto:
 		await create_tween().tween_property(Jogo._fade, "color:a", 0.0, 0.35).finished
@@ -456,23 +479,21 @@ func _colocar(novo: String, onde: Vector3, olha: Vector3) -> void:
 	rua.visible = novo == "rua"
 	for s in _salas:
 		_salas[s].visible = s == novo
-	_chuva.visible = novo == "rua"
+	_chuva.visible = novo == "rua" and fase.chove
 	# dentro de casa a música fica lá fora, mais baixa
 	# e na tenda toca a da Zaíra, no radinho dela
-	if novo == "tenda":
-		Jogo.trilha("zaira")
-	else:
-		Jogo.trilha("ultima_ficha", 0.0 if novo == "rua" else 8.0)
+	var qual_trilha := fase.trilha_de(novo)
+	Jogo.trilha(qual_trilha, 0.0 if novo == "rua" or qual_trilha != "ultima_ficha" else 8.0)
 	_amb.fog_enabled = novo == "rua"
-	_amb.background_color = Color(0.045, 0.045, 0.11) if novo == "rua" else Color(0.03, 0.025, 0.04)
-	Jogo.ambiente(-16.0 if novo == "rua" else -26.0)
+	_amb.background_color = fase.ceu[0] if novo == "rua" else Color(0.03, 0.025, 0.04)
+	Jogo.ambiente(fase.som_da_rua if novo == "rua" else fase.som_da_rua - 10.0)
 	_ritmo = 0.0
 	_corpo.position = Vector3(pos.x, _altura(), pos.z)
 	if novo == "rua" and fase and fase.caramelo:  # ele esperou na porta
 		_bichos["caramelo"]["no"].position = Vector3(pos.x, _altura(), pos.z) + olhando.rotated(Vector3.UP, -PI / 2.0) * 0.95
 	boneco.encarar(olhando)
 	boneco.mover(0.0, 0.0)
-	boneco.ambiente(novo)
+	boneco.ambiente(fase.ambiente_de(novo))
 	boneco.iluminar(_fontes(), 0.0)
 	_camera_para(1.0)
 
@@ -500,7 +521,9 @@ func refazer_pontos() -> void:
 			b.position = p["pos"]
 			b.sentado = p.get("sentado", false)
 			b.encarar(p.get("vira", Vector3(0, 0, 1)))
-			b.ambiente(lugar)
+			b.ambiente(fase.ambiente_de(lugar))
+			if p.has("pose"):
+				b.posar(p["pose"][0], p["pose"][1])
 			b.mover(0.0, 0.0)
 			b.iluminar(_fontes(), 0.0)
 			p["no"] = b
@@ -588,11 +611,11 @@ func examinar(id: String) -> void:
 	doc.clareza = clareza
 	doc.gastou.connect(func(quanto): clareza = maxf(0.0, clareza - quanto))
 	add_child(doc)
-	doc.abrir(Fase1.PAPEIS[id], ja)
+	doc.abrir(fase.papeis[id], ja)
 	await doc.fechado
 	if not ja:
 		_recompor()
-		achou(id, Fase1.PAPEIS[id]["nota"][0], Fase1.PAPEIS[id]["nota"][1])
+		achou(id, fase.papeis[id]["nota"][0], fase.papeis[id]["nota"][1])
 
 
 ## Levanta ou recolhe a mão, sem prender quem já quer sair andando.
@@ -602,6 +625,8 @@ func _recompor() -> void:
 		await boneco.gesto("levantar", 2.2, 0.1, 0.72)
 		_ocupado = false
 	boneco.soltar()
+	if jogando and is_inside_tree() and Jogo.pode_agir():  # passou as falas antes de ele ficar de pé
+		_ao_chegar()
 
 
 func achou(id: String, titulo: String, texto: String) -> void:
@@ -611,29 +636,30 @@ func achou(id: String, titulo: String, texto: String) -> void:
 	Jogo.anotar(id, titulo, texto)
 
 
-## Senta na almofada, fecha os olhos e monta o grafo das provas. Descansa: a
+## Senta (na almofada ou no banco da praça), fecha os olhos e monta o grafo das provas. Descansa: a
 ## clareza volta inteira. Devolve se o caminho do dado ficou completo.
 func pensar() -> bool:
 	_ocupado = true
 	Jogo.bloquear()
 	await create_tween().tween_property(Jogo._fade, "color:a", 1.0, 0.35).finished
-	pos = Vector3(0, 0, 1.42)
-	olhando = Vector3(0, 0, 1)
-	_corpo.position = pos
+	var onde := fase.pensar_em
+	pos = onde["pos"]
+	olhando = onde["olha"]
+	_corpo.position = Vector3(pos.x, _altura(), pos.z)
 	hud.visible = false
 	boneco.pensando = true
 	boneco.encarar(olhando)
 	boneco.mover(0.0, 0.0)
-	_fixa = [Vector3(0.0, 1.5, 4.0), Vector3(0.0, 1.34, 1.45)]
+	_fixa = onde["fixa"]
 	_camera_para(1.0)
 	await create_tween().tween_property(Jogo._fade, "color:a", 0.0, 0.5).finished
 	await create_tween().tween_method(boneco.fechar_olhos, 0.0, 1.0, 0.8).finished
 	var completo := false
-	var tem := fase.pistas.any(func(p): return Mente.LIGACOES.has(p))
+	var tem := fase.pistas.any(func(p): return fase.quadro["ligacoes"].has(p))
 	if tem:
 		var m := Mente.new()
 		add_child(m)
-		m.abrir(fase.pistas, grafo, func(i): return rua.lisa("historia/" + i))
+		m.abrir(fase.pistas, grafo, func(i): return rua.lisa("historia/" + i), fase.quadro)
 		await m.fechou
 		grafo = m.feitas.duplicate()
 		completo = m.completo
@@ -651,9 +677,9 @@ func pensar() -> bool:
 func aparicao(sim: bool) -> void:
 	if sim:
 		_alma = Boneco3D.criar("zaira")
-		_salas["tenda"].add_child(_alma)
-		_alma.position = Vector3(0.72, 0, 0.75)
-		_alma.encarar(Vector3(-0.35, 0, 1))
+		(rua if lugar == "rua" else _salas[lugar]).add_child(_alma)
+		_alma.position = fase.pensar_em["alma"]
+		_alma.encarar(fase.pensar_em["alma_olha"])
 		_alma.assombrar(0.0)
 		_alma.mover(0.0, 0.0)
 		_gente["alma"] = _alma
@@ -674,7 +700,7 @@ func acordar() -> void:
 	_fixa = []
 	boneco.pensando = false
 	hud.visible = true
-	_colocar("tenda", Vector3(0.9, 0, 1.5), Vector3(0.6, 0, 1))
+	_colocar(lugar, fase.pensar_em["volta"], fase.pensar_em["virado"])
 	await create_tween().tween_property(Jogo._fade, "color:a", 0.0, 0.35).finished
 	Jogo.liberar()
 	_ocupado = false
@@ -711,6 +737,152 @@ func por_capuz(s: float, x: float) -> void:
 	no.position = Vector3(x, 0.02, -s)
 
 
+# ---------------------------------------------------------------- briga
+
+func por_vilao(quem: String, onde: Vector3, olha: Vector3) -> void:
+	var no := Node3D.new()
+	rua.add_child(no)
+	rua.sombra(no, 0.9)
+	var fig := _boneco(no, quem)
+	fig.dar_taco()
+	fig.ambiente(fase.ambiente_de("rua"))
+	fig.encarar(olha)
+	no.position = Vector3(onde.x, rua.altura(onde), onde.z)
+	_vilao = {"no": no, "fig": fig}
+
+
+func sumir_vilao() -> void:
+	if _vilao.is_empty():
+		return
+	Jogo.bloquear()
+	await create_tween().tween_property(Jogo._fade, "color:a", 1.0, 0.35).finished
+	_vilao["no"].queue_free()
+	_vilao = {}
+	await create_tween().tween_property(Jogo._fade, "color:a", 0.0, 0.35).finished
+	Jogo.liberar()
+
+
+## Plano fixo para uma cena: de onde se olha e para onde. Sem nada, volta ao normal.
+func plano(olho := Vector3.INF, alvo := Vector3.INF) -> void:
+	_fixa = [] if olho == Vector3.INF else [olho, alvo]
+
+
+## Muda o detetive de lugar na mesma rua, sem cortar a conversa.
+func _colocar_perto(onde: Vector3, olha: Vector3) -> void:
+	pos = onde
+	olhando = olha.normalized()
+	giro = atan2(-olhando.x, -olhando.z)
+	_corpo.position = Vector3(pos.x, _altura(), pos.z)
+	boneco.soltar()
+	boneco.encarar(olhando)
+
+
+## Ele corre de taco na mão e o detetive desvia para o lado da seta. Levou uma,
+## perde clareza e tenta de novo: ninguém fica preso aqui. Devolve quantas levou.
+func duelo(centro: Vector3, vezes := 3) -> int:
+	_ocupado = true
+	_andando_so = true
+	Jogo.bloquear()
+	hud.visible = false
+	var no: Node3D = _vilao["no"]
+	var fig: Boneco3D = _vilao["fig"]
+	var vem := 1.0  # de que ponta da rua ele vem
+	var feitos := 0
+	var tomou := 0
+	while feitos < vezes and is_inside_tree():
+		pos = centro
+		olhando = Vector3(0, 0, -vem)
+		boneco.soltar()
+		boneco.encarar(olhando)
+		_corpo.position = Vector3(pos.x, _altura(), pos.z)
+		var direita := Vector3(vem, 0, 0)
+		_fixa = [centro - olhando * 3.3 + Vector3(0, 2.35, 0) + direita * 1.75, centro + olhando * 3.4 + Vector3(0, 0.95, 0) + direita * 0.1]
+		fig.encarar(-olhando)
+		var d := 7.6
+		var lado := 1 if (feitos + tomou * 2 + randi() % 2) % 2 else -1
+		_duelo = {"lado": lado, "resposta": 0, "falta": 1.0, "feitos": feitos, "vezes": vezes, "certo": 0}
+		Jogo.som("blip", -2.0)
+		var mira := 0.75
+		var ritmo := 5.0 + feitos * 0.7
+		var passou := false
+		var desvio := 0.0
+		while d > -2.6 and is_inside_tree():
+			var dt := minf(get_process_delta_time(), 0.05)
+			mira -= dt
+			if mira > 0.0:
+				fig.mover(dt, 0.0, -olhando)
+			else:
+				d -= ritmo * dt
+				fig.mover(dt, ritmo, -olhando)
+			no.position = centro + olhando * d - direita * 0.12
+			no.position.y = rua.altura(no.position)
+			if _duelo["resposta"] == 0 and d > 1.5:
+				_duelo["resposta"] = _ler_lado()
+				if _duelo["resposta"] != 0:
+					_duelo["certo"] = 1 if _duelo["resposta"] == lado else -1
+					Jogo.som("acerto" if _duelo["certo"] > 0 else "erro", -8.0)
+			_duelo["falta"] = clampf((d - 1.5) / 6.1, 0.0, 1.0)
+			if _duelo["certo"] > 0 and d < 3.4:  # o passo de lado
+				desvio = move_toward(desvio, 1.3, 4.2 * dt)
+				boneco.mover(dt, 2.4 if desvio < 1.3 else 0.0, olhando)
+			else:
+				boneco.mover(dt, 0.0, olhando)
+			if d < 0.75 and not passou:
+				passou = true
+				if _duelo["certo"] > 0:
+					feitos += 1
+					_duelo["feitos"] = feitos
+					Jogo.som("chute", -2.0)
+				else:
+					tomou += 1
+					_tremor = 0.5
+					clareza = maxf(0.0, clareza - 12.0)
+					Jogo.som("lata", 0.0)
+					Jogo.aviso(["Ai, minhas costas!", "Essa doeu até na certidão.", "Meu joelho não gostou disso."][tomou % 3], Color(1.0, 0.5, 0.45))
+					boneco.gesto("agachar", 2.6, 0.04, 0.8)
+			pos = centro + direita * (lado * desvio)
+			_corpo.position = Vector3(pos.x, _altura(), pos.z)
+			await get_tree().process_frame
+		if not is_inside_tree():
+			return tomou
+		if boneco._gesto == "agachar":
+			await boneco.gesto("levantar", 2.6, 0.1, 0.72)
+			boneco.soltar()
+		vem = -vem
+	_duelo = {}
+	_fixa = []
+	hud.visible = true
+	_andando_so = false
+	_ocupado = false
+	Jogo.liberar()
+	return tomou
+
+
+func _ler_lado() -> int:
+	if _duelo.get("toque", 0) != 0:
+		return _duelo["toque"]
+	var v := Input.get_axis("esquerda", "direita")
+	return int(signf(v)) if absf(v) > 0.4 else 0
+
+
+func _desenhar_duelo(ci: CanvasItem) -> void:
+	var lado: int = _duelo["lado"]
+	var certo: int = _duelo["certo"]
+	var c := Color(1.0, 0.82, 0.35) if certo == 0 else (Color(0.45, 1.0, 0.6) if certo > 0 else Color(1.0, 0.4, 0.4))
+	var x := 320.0 + lado * 190.0
+	var pula := 8.0 * sin(Time.get_ticks_msec() / 90.0) if certo == 0 else 0.0
+	var p := Vector2(x + lado * pula, 176)
+	ci.draw_circle(p, 46, Color(0.03, 0.05, 0.09, 0.62))
+	ci.draw_arc(p, 46, -PI / 2.0, -PI / 2.0 + TAU * float(_duelo["falta"]), 40, c, 5.0)
+	ci.draw_colored_polygon(PackedVector2Array([p + Vector2(26 * lado, 0), p + Vector2(-2 * lado, -26), p + Vector2(-2 * lado, -11), p + Vector2(-26 * lado, -11), p + Vector2(-26 * lado, 11), p + Vector2(-2 * lado, 11), p + Vector2(-2 * lado, 26)]), c)
+	_texto(ci, Vector2(p.x - 90, p.y - 58), "DESVIE!" if certo == 0 else ("BOA!" if certo > 0 else "LADO ERRADO!"), 20, c, 180, HORIZONTAL_ALIGNMENT_CENTER)
+	_texto(ci, Vector2(p.x - 90, p.y + 66), ("toque deste lado" if _toque else ("tecla D ou →" if lado > 0 else "tecla A ou ←")), 11, Color(0.92, 0.95, 1.0), 180, HORIZONTAL_ALIGNMENT_CENTER)
+	for i in int(_duelo["vezes"]):
+		var q := Vector2(320 + (i - (int(_duelo["vezes"]) - 1) / 2.0) * 20.0, 30)
+		ci.draw_circle(q, 7, Color(0.03, 0.05, 0.09, 0.8))
+		ci.draw_circle(q, 5, Color(0.45, 1.0, 0.6) if i < int(_duelo["feitos"]) else Color(1, 1, 1, 0.25))
+
+
 # ---------------------------------------------------------------- comandos
 
 func _entrada() -> Vector2:
@@ -733,6 +905,9 @@ func _soltar_dedos() -> void:
 
 
 func _unhandled_input(ev: InputEvent) -> void:
+	if not _duelo.is_empty() and (ev is InputEventScreenTouch or (ev is InputEventMouseButton and not _toque)) and ev.pressed:
+		_duelo["toque"] = -1 if ev.position.x < 320.0 else 1
+		return
 	if not jogando or not Jogo.pode_agir():
 		return
 	if ev.is_action_pressed("interagir"):
@@ -818,10 +993,9 @@ func passo(dt: float, v: Vector2, corre := false) -> void:
 
 func _desviar(p: Vector3) -> Vector3:
 	if lugar == "rua":
-		p.x = clampf(p.x, -7.3, 7.3)
-		p.z = clampf(p.z, -(Quadra3D.FIM + 1.2), -(Quadra3D.INICIO - 1.2))
+		p = rua.limitar(p)
 	else:
-		var meia: float = {"casa": 5.1, "agencia": 5.6, "tenda": 3.35}[lugar]
+		var meia: float = fase.meias[lugar]
 		p.x = clampf(p.x, -meia, meia)
 		p.z = clampf(p.z, 0.45, 4.4)
 	for r in _barreiras[lugar]:
@@ -834,7 +1008,7 @@ func _desviar(p: Vector3) -> Vector3:
 
 
 func _altura() -> float:
-	return 0.16 if lugar == "rua" and absf(pos.x) > Rua3D.MEIA_PISTA else 0.0
+	return rua.altura(pos) if lugar == "rua" else 0.0
 
 
 func _fontes() -> Array:
@@ -861,7 +1035,7 @@ func _rolar(dt: float) -> void:
 			v.x *= -0.55
 		if absf(livre.z - quer.z) > 0.001:
 			v.z *= -0.55
-		var chao := 0.16 if absf(livre.x) > Rua3D.MEIA_PISTA else 0.0
+		var chao := rua.altura(livre)
 		no.position = Vector3(livre.x, move_toward(no.position.y, chao + o["raio"], 1.6 * dt), livre.z)
 		no.rotate(Vector3.UP.cross(v).normalized(), v.length() * dt / o["raio"])
 		o["v"] = v.move_toward(Vector3.ZERO, (1.1 if o["bola"] else 2.0) * dt)
@@ -870,9 +1044,12 @@ func _rolar(dt: float) -> void:
 func _mover_gente(dt: float) -> void:
 	var quem: String = Jogo.dialogo._nome.text if Jogo.dialogo.visible else ""
 	boneco.falando = quem == "Detetive" and Jogo.dialogo._digitando
-	boneco.alvo_olhar = _foco.global_position + Vector3(0, 1.15 if _foco.sentado else 1.6, 0) if is_instance_valid(_foco) else Vector3.INF
+	boneco.alvo_olhar = _foco.global_position + Vector3(0, 1.15 if _foco.sentado else 1.6 * _foco.proporcao, 0) if is_instance_valid(_foco) else Vector3.INF
 	var luzes := _fontes()
 	boneco.iluminar(luzes, dt)
+	for r in [_bar, roda]:  # conversa com mais gente: a câmera procura quem está falando
+		if is_instance_valid(r.get(quem)):
+			_foco = r[quem]
 	var cara := pos + Vector3(0, 1.6 + _altura(), 0)
 	for id in _gente:  # quem está perto acompanha o detetive com os olhos
 		var b: Boneco3D = _gente[id]
@@ -882,10 +1059,7 @@ func _mover_gente(dt: float) -> void:
 	if lugar != "rua":
 		return
 	_rolar(dt)
-	if _bar.has(quem):  # na mesa do bar, a câmera procura quem está falando
-		_foco = _bar[quem]
-	_mover_bar(dt, quem)
-	_mover_bichos(dt)
+	fase.mover(dt, quem)
 	for p in pontos:
 		if p.has("bicho"):
 			p["pos"] = _bichos[p["bicho"]]["no"].position + Vector3(0, 0.3, 0)
@@ -900,6 +1074,11 @@ func _mover_gente(dt: float) -> void:
 		p["fig"].alvo_olhar = cara if perto else Vector3.INF
 		p["fig"].mover_de_longe(dt, 0.0 if perto else 1.3, Vector3(0, 0, -p["dir"]), absf(-p["s"] - pos.z))
 		p["fig"].iluminar(luzes, dt)
+	if not _vilao.is_empty() and _duelo.is_empty():
+		var v: Boneco3D = _vilao["fig"]
+		v.falando = quem == "Conta Corrente" and Jogo.dialogo._digitando
+		v.alvo_olhar = cara
+		v.mover(dt, 0.0)
 	if _capuz.is_empty():
 		return
 	var c := _capuz
@@ -925,7 +1104,8 @@ func _camera_para(k: float) -> void:
 	var olho: Vector3
 	var alvo: Vector3
 	if not _fixa.is_empty():
-		_olho = _fixa[0] + Vector3(sin(tempo_real() * 0.35) * 0.05, 0, 0)
+		_tremor = move_toward(_tremor, 0.0, get_process_delta_time())
+		_olho = _fixa[0] + Vector3(sin(tempo_real() * 0.35) * 0.05, 0, 0) + Vector3(sin(tempo_real() * 71.0), sin(tempo_real() * 93.0), 0) * _tremor * 0.16
 		_alvo = _fixa[1]
 		_camera.look_at_from_position(_olho, _alvo, Vector3.UP)
 		return
@@ -940,11 +1120,11 @@ func _camera_para(k: float) -> void:
 		var dist := 3.8
 		# não atravessa as fachadas
 		if absf(tras.x) > 0.01:
-			dist = clampf((signf(tras.x) * 7.25 - pos.x) / tras.x, 1.6, 3.8)
+			dist = clampf((signf(tras.x) * rua.parede_em(pos) - pos.x) / tras.x, 1.6, 3.8)
 		olho = pos + tras * dist + Vector3(0, 2.0 + 0.9 * (1.0 - dist / 3.8), 0)
 		alvo = pos + Vector3(0, 1.35, 0) - tras * 1.2
 	else:
-		var meia: float = {"casa": 2.7, "agencia": 3.0, "tenda": 0.7}[lugar]
+		var meia: float = fase.meias_camera[lugar]
 		var x := clampf(pos.x, -meia, meia)
 		olho = Vector3(x, 2.25, minf(pos.z + 4.2, 7.2))
 		alvo = Vector3(x, 1.1, minf(pos.z, 2.6) - 0.8)
@@ -963,7 +1143,8 @@ func _camera_conversa() -> void:
 	_quem_fala = plano
 	var det := pos + Vector3(0, _altura(), 0)
 	var npc := _foco.global_position
-	var rosto := npc + Vector3(0, 1.18 if _foco.sentado else 1.56, 0)
+	var alto := 1.18 if _foco.sentado else (0.98 if _foco.agachado else 1.56) * _foco.proporcao
+	var rosto := npc + Vector3(0, alto, 0)
 	var linha := npc - det
 	linha.y = 0.0
 	linha = linha.normalized()
@@ -981,7 +1162,7 @@ func _camera_conversa() -> void:
 		_alvo = cara + linha * 0.12 + Vector3(0, -0.24, 0)
 	else:
 		var longe := Vector2(npc.x - det.x, npc.z - det.z).length()
-		_olho = det + linha * (longe - 1.45) + lado * 0.58 + Vector3(0, 1.5 if _foco.sentado else 1.62, 0)
+		_olho = det + linha * maxf(longe - 1.45, 0.3) + lado * 0.58 + Vector3(0, 1.5 if _foco.sentado else alto + 0.06, 0)
 		_alvo = rosto + Vector3(0, -0.17, 0)
 	if lugar != "rua":
 		_olho.z = clampf(_olho.z, 0.4, 7.0)
@@ -1025,9 +1206,12 @@ func _poeira(ci: CanvasItem) -> void:
 
 
 func _desenhar_tela(ci: CanvasItem) -> void:
+	if not _duelo.is_empty():
+		_desenhar_duelo(ci)
+		return
 	if not jogando or not _fixa.is_empty():
 		return
-	_texto(ci, Vector2(10, 62), "Pistas: %d de %d" % [fase.pistas.size(), Fase1.TOTAL], 11, Color(1.0, 0.88, 0.5))
+	_texto(ci, Vector2(10, 62), "Pistas: %d de %d" % [fase.pistas.size(), fase.total], 11, Color(1.0, 0.88, 0.5))
 	if _fixa.is_empty():
 		var cl := Color(0.75, 0.6, 1.0) if clareza >= 35.0 else Color(1.0, 0.45, 0.45)
 		_texto(ci, Vector2(10, 77), "Clareza", 10, cl)

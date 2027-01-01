@@ -70,3 +70,17 @@ Desempenho em celular, volume dos passos e dificuldade da perseguição com joga
 - A rua ganhou vida: Bar Noir com mesas de ferro e quatro fregueses, garçom, mais pedestres, dois cachorros, dois gatos e o ligeirinho Inter 2 parado na estação-tubo. Tudo em `Quadra3D.gd` (`_mesas_do_bar`, `_ligeirinho`) e `Historia.gd` (`_povoar`, `_mover_bichos`). Depois do carinho, o caramelo segue o detetive.
 - `assets/bichos/`: animais do Quaternius (CC0, domínio público), refeitos por `tools/preparar_bichos.py` a partir de `ShibaInu.gltf` e `Husky.gltf` do pacote Ultimate Animated Animals.
 - O criador do jogo está na rua: Rodgers, ao lado do sedã prata, dá uma dica conforme a etapa do caso. As falas ficam em `Fase1.gd` (`_rodgers`, `dica` e `dica_extra`), o carro em `Carro3D.gd` (material com reflexo da rua) e `tools/modelar_carro.py` (forma e pintura, desenho próprio sem marca e com placa inventada; refaz `assets/carro/`) e o lugar dos dois nas constantes `CARRO` e `CRIADOR` de `Quadra3D.gd`. Retrato: `assets/historia/rodgers_rosto.png`.
+
+## Modo História: Fase 2 ("O dinheiro tem pressa")
+
+Na manhã seguinte, com neblina, o detetive segue o dinheiro: banco, pensão, a sala 12 do Edifício Aurora e o largo. São 12 pistas, três interiores e a primeira briga (desviar três vezes do capanga "Conta Corrente"). Abre no fim da Fase 1 ou na tela inicial do Modo História.
+
+- `scripts/Fase.gd`: a base de toda fase. Para criar a Fase 3, faça um `Fase3.gd` com os mesmos campos e registre em `Historia.gd`.
+- `scripts/Fase2.gd`: enredo, papéis, falas, quadro de provas e "O que é real", com as fontes. Para mudar textos, é só aqui.
+- `scripts/Calcadao3D.gd`: o calçadão, o largo (fonte, igreja, casarões, bondinho, estufa) e as salas. Desenhos próprios, inspirados em Curitiba.
+- `scripts/Historia.gd`: serve às duas fases e cuida da briga (`duelo`, com teclas ou toque).
+- `assets/gente/`: sete pessoas novas, também da Microsoft Rocketbox (MIT), incluindo os dois ajudantes do Rodgers, que são bonecos genéricos e sem nome.
+- `assets/bichos/capivara.glb`: desenho próprio, refeito por `tools/modelar_capivara.py`.
+- `assets/carro/seda_capo.glb`: o sedã com o capô aberto, de `tools/modelar_carro.py`.
+- Testar só esta fase: `SO=historia2 godot --headless --path . res://tests/teste.tscn`
+- Falta testar: desempenho em celular de verdade e dificuldade da briga com jogadores.

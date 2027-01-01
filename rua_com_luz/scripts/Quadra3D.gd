@@ -41,6 +41,21 @@ func acompanhar(s: float) -> void:
 			l[0].visible = absf(l[1] - s) < 34.0
 
 
+## Altura do chão: a calçada é um degrau acima da pista.
+func altura(p: Vector3) -> float:
+	return 0.16 if absf(p.x) > MEIA_PISTA else 0.0
+
+
+## Até onde se pode andar.
+func limitar(p: Vector3) -> Vector3:
+	return Vector3(clampf(p.x, -7.3, 7.3), p.y, clampf(p.z, -(FIM + 1.2), -(INICIO - 1.2)))
+
+
+## Distância do meio da rua até a fachada: a câmera não passa dela.
+func parede_em(_p: Vector3) -> float:
+	return 7.25
+
+
 ## Guarda cada letreiro também como luz para as pessoas, mesmo no modo leve.
 func _luz(pai: Node3D, s: float, onde: Vector3, c: Color, raio: float, forca: float) -> void:
 	fontes.append([pai.transform * onde, c.lerp(Color.WHITE, 0.25) * 0.85])

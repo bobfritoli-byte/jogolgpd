@@ -8,9 +8,9 @@ const LUZES := 4
 
 
 ## leve: menos triângulos, e a luz difusa calculada por vértice.
-static func criar(leve := false) -> Carro3D:
+static func criar(leve := false, capo := false) -> Carro3D:
 	var c := Carro3D.new()
-	var cena: Node = load("res://assets/carro/seda_leve.glb" if leve else "res://assets/carro/seda_prata.glb").instantiate()
+	var cena: Node = load("res://assets/carro/seda_%s.glb" % ("capo" if capo else ("leve" if leve else "prata"))).instantiate()
 	for m in cena.find_children("*", "MeshInstance3D", true, false):
 		c.mesh = m.mesh
 	cena.free()
@@ -21,12 +21,14 @@ uniform sampler2D pintura : source_color, filter_linear_mipmap, repeat_disable;
 uniform sampler2D materia : filter_linear_mipmap, repeat_disable;
 uniform vec3 luz_onde[4];
 uniform vec3 luz_cor[4];
+uniform float dia = 0.0;
 varying vec3 pw;
 varying vec3 nw;
 varying vec3 luz_v;
 
 vec3 luz_difusa(vec3 p, vec3 n) {
 	vec3 soma = mix(vec3(0.085, 0.085, 0.110), vec3(0.300, 0.330, 0.460), n.y * 0.5 + 0.5);
+	soma = mix(soma, mix(vec3(0.20, 0.20, 0.22), vec3(0.78, 0.82, 0.90), n.y * 0.5 + 0.5), dia);
 	for (int i = 0; i < 4; i++) {
 		vec3 l = luz_onde[i] - p;
 		float d2 = dot(l, l);
@@ -55,6 +57,8 @@ vec3 rua(vec3 p, vec3 d) {
 	vec3 chao = vec3(0.016, 0.017, 0.026) + vec3(0.10, 0.065, 0.035) * smoothstep(0.7, 0.0, -d.y);
 	// claridade fria do horizonte: é ela que faz a tinta parecer prata
 	r += vec3(0.16, 0.19, 0.27) * exp(-pow((d.y - 0.16) * 6.5, 2.0));
+	chao = mix(chao, vec3(0.16, 0.16, 0.18), dia);
+	r = mix(r, mix(vec3(0.20, 0.21, 0.24), vec3(0.62, 0.67, 0.76), smoothstep(0.10, 0.75, d.y)) + vec3(0.25, 0.20, 0.10) * janela, dia);
 	return mix(chao, r, smoothstep(-0.10, 0.03, d.y));
 }
 

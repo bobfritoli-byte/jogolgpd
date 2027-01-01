@@ -9,10 +9,14 @@ extends Node3D
 signal pisou
 
 const PASTA := "res://assets/gente/"
-const MULHERES := ["lourdes", "celia", "pedestre_a", "zaira", "ivone", "carla", "pedestre_d"]
+const MULHERES := ["lourdes", "celia", "pedestre_a", "zaira", "ivone", "carla", "pedestre_d", "cida", "ajudante_b"]
 ## [luz geral, luz de cima, direção de onde ela vem]
 const AMBIENTES := {
 	"rua": [Color(0.36, 0.38, 0.56), Color(0.42, 0.46, 0.66), Vector3(0.3, 0.9, 0.35)],
+	"praca": [Color(0.66, 0.69, 0.76), Color(0.40, 0.39, 0.36), Vector3(-0.35, 0.85, 0.4)],
+	"banco": [Color(0.72, 0.72, 0.70), Color(0.40, 0.38, 0.34), Vector3(0.1, 0.9, 0.5)],
+	"pensao": [Color(0.60, 0.58, 0.56), Color(0.38, 0.36, 0.33), Vector3(-0.3, 0.75, 0.6)],
+	"escritorio": [Color(0.62, 0.66, 0.66), Color(0.38, 0.40, 0.40), Vector3(0.1, 0.9, 0.5)],
 	"casa": [Color(0.62, 0.57, 0.52), Color(0.38, 0.33, 0.27), Vector3(-0.2, 0.75, 0.6)],
 	"tenda": [Color(0.20, 0.17, 0.27), Color(0.16, 0.12, 0.22), Vector3(-0.3, 0.8, 0.5)],
 	"agencia": [Color(0.66, 0.7, 0.74), Color(0.4, 0.42, 0.42), Vector3(0.1, 0.9, 0.5)],
@@ -30,6 +34,10 @@ var _troca := 0.0
 var rumo := 0.0
 var fase := 0.0                   # posição no ciclo da caminhada, de 0 a 1
 var alvo_olhar := Vector3.INF     # ponto do mundo que a cabeça acompanha
+var agachado := false
+var proporcao := 1.0              # altura em relação a um adulto
+var _quadril := -1
+var _quadril_posto := Vector3.INF
 var _quem := ""
 var _t := 0.0
 var _esq: Skeleton3D
@@ -121,6 +129,10 @@ void fragment() {
 	malha.material_override = _material
 	malha.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	malha.extra_cull_margin = 1.5
+	_quadril = _esq.find_bone("Bip01 Pelvis")
+	proporcao = _esq.get_bone_global_rest(_quadril).origin.y / 0.895
+	if absf(proporcao - 1.0) < 0.06:
+		proporcao = 1.0
 	_achar_boca()
 	_expressao()
 	if quem == "tiao":
@@ -226,6 +238,29 @@ func dar_copo() -> void:
 	presa.add_child(c)
 
 
+## Taco de beisebol na mão direita, para o capanga.
+func dar_taco() -> void:
+	var presa := BoneAttachment3D.new()
+	presa.bone_name = "Bip01 R Hand"
+	_esq.add_child(presa)
+	for p in [[0.5, 0.019, 0.036, Vector3(0, 0.43, 0), Color(0.90, 0.62, 0.20)], [0.24, 0.017, 0.019, Vector3(0, 0.06, 0), Color(0.15, 0.13, 0.15)], [0.03, 0.03, 0.03, Vector3(0, -0.07, 0), Color(0.90, 0.62, 0.20)]]:
+		var c := MeshInstance3D.new()
+		var b := CylinderMesh.new()
+		b.height = p[0]
+		b.bottom_radius = p[1]
+		b.top_radius = p[2]
+		b.radial_segments = 10
+		b.rings = 1
+		c.mesh = b
+		var m := StandardMaterial3D.new()
+		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		m.albedo_color = p[4]
+		c.material_override = m
+		var giro := Basis(Vector3.RIGHT, PI / 2.0)
+		c.transform = Transform3D(giro, Vector3(0.09, -0.03, 0.0) + giro * (p[3] as Vector3))
+		presa.add_child(c)
+
+
 func _por_celular() -> void:
 	var presa := BoneAttachment3D.new()
 	presa.bone_name = "Bip01 R Hand"
@@ -308,6 +343,7 @@ func mover(dt: float, vel: float, dir := Vector3.ZERO) -> void:
 		_escolher(vel, absf(gira) > 0.012, dt)
 	var antes := _anim.current_animation_position
 	_anim.advance(dt)
+	_abaixar_quadril()
 	if _tocando in ["andar", "correr"]:
 		_ouvir_passos(antes)
 	_por_cima(dt)
@@ -390,6 +426,28 @@ func gesto(nome: String, ritmo := 1.0, de := 0.0, ate := 1.0) -> void:
 	var limite := Time.get_ticks_msec() + int(1000.0 * dura / ritmo) + 1500
 	while is_inside_tree() and _gesto == nome and _anim.current_animation == nome and _anim.current_animation_position < ate * dura - 0.05 and Time.get_ticks_msec() < limite:
 		await get_tree().process_frame
+
+
+## As animações foram gravadas com adultos: numa criança, o quadril desce junto.
+func _abaixar_quadril() -> void:
+	if proporcao == 1.0:
+		return
+	var p := _esq.get_bone_pose_position(_quadril)
+	if not p.is_equal_approx(_quadril_posto):
+		_quadril_posto = p * proporcao
+		_esq.set_bone_pose_position(_quadril, _quadril_posto)
+
+
+## Congela num ponto de uma animação: agachado olhando a roda, por exemplo.
+func posar(nome: String, onde: float) -> void:
+	if not _medidas.has(nome):
+		return
+	agachado = nome == "agachar"
+	_gesto = nome
+	_tocando = nome
+	_anim.play(nome)
+	_anim.seek(onde * _anim.get_animation(nome).length, true)
+	_anim.speed_scale = 0.0
 
 
 ## Libera o corpo para voltar a andar ou ficar parado.

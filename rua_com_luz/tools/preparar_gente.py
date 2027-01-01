@@ -10,7 +10,7 @@ porque o esqueleto é o mesmo.
 """
 import glob, json, math, pathlib, sys
 import bpy, numpy as np
-from PIL import Image, ImageDraw, ImageFilter
+from PIL import Image, ImageDraw, ImageFont, ImageFilter
 from mathutils import Matrix, Vector, Quaternion
 
 RB = pathlib.Path(sys.argv[1]) / "Assets"
@@ -194,6 +194,62 @@ def tex_rodgers(p, a):
     return a
 
 
+def tex_corrente(p, a):
+    """O capanga: camisa de estampa berrante aberta sobre a regata, corrente de ouro e calça mostarda."""
+    h, s, v = hsv(a)
+    x, y = grade(a)
+    n = a.shape[0]
+    if p == "head":
+        cab = macio((v < 0.34) & (y < 0.45), 2)
+        return tinta(a, cab, (0.16, 0.13, 0.13), 1.0, 0.02)
+    if p != "body":
+        return a
+    G = 4
+    est = Image.new("RGB", (n * G, n * G), (96, 44, 132))
+    d = ImageDraw.Draw(est)
+    sorteio = np.random.RandomState(12)
+    for k in range(260):        # folhagem e flores, em três cores
+        cx, cy = sorteio.rand(2) * n * G
+        cor = [(255, 138, 46), (190, 222, 60), (255, 226, 150)][k % 3]
+        r, g0 = (0.030 + 0.016 * sorteio.rand()) * n * G, sorteio.rand() * 6.28
+        for q in range(5):
+            g = g0 + q * 6.28 / 5
+            fx, fy = cx + math.cos(g) * r * 0.62, cy + math.sin(g) * r * 0.62
+            d.ellipse((fx - r * 0.42, fy - r * 0.42, fx + r * 0.42, fy + r * 0.42), fill=cor)
+        d.ellipse((cx - r * 0.25, cy - r * 0.25, cx + r * 0.25, cy + r * 0.25), fill=(96, 44, 132))
+    est = np.asarray(est.resize((n, n), Image.LANCZOS)) / 255.0
+    torso = (x > 0.322) & (x < 0.678) & (y > 0.03) & (y < 0.89)
+    manga = (y > 0.43) & (y < 0.585) & ((x < 0.31) | (x > 0.69)) & (v < 0.30)
+    luz = np.asarray(Image.fromarray((np.clip(v, 0, 1) * 255).astype("uint8")).filter(ImageFilter.GaussianBlur(1))) / 255.0
+    dobra = np.clip(0.66 + luz * 2.0, 0.6, 1.12)[..., None]
+    m = macio(torso | manga, 0.5)[..., None]
+    a[..., :3] = a[..., :3] * (1 - m) + np.clip(est * dobra, 0, 1) * m
+    meia = 0.040 + 0.055 * np.clip((y - 0.50) / 0.36, 0, 1)
+    regata = torso & (y > 0.475) & (np.abs(x - 0.5) < meia)
+    m = macio(regata, 0.6)[..., None]
+    a[..., :3] = a[..., :3] * (1 - m) + np.clip(np.array([0.96, 0.95, 0.92]) * dobra, 0, 1) * m
+    beira = torso & (y > 0.475) & (np.abs(np.abs(x - 0.5) - meia) < 0.006)
+    a[..., :3] = np.where(beira[..., None], a[..., :3] * 0.45, a[..., :3])
+    cinto = torso & (y > 0.835)
+    jeans = (y < 0.47) & ((x < 0.31) | (x > 0.69)) & ~manga
+    tinta(a, macio(jeans, 0.8), (0.98, 0.76, 0.22), 1.25, 0.16)
+    # letreiro tatuado some; no lugar, manchas de cor
+    pele = (y > 0.585) & (y < 0.83) & ((x < 0.27) | (x > 0.73)) & (v > 0.35) | ((y > 0.72) & (y < 0.84) & (x > 0.08) & (x < 0.14))
+    a[..., :3] = np.where((pele & (v < 0.62))[..., None], np.array([0.88, 0.66, 0.50]), a[..., :3])
+    folha = Image.fromarray((np.clip(a, 0, 1) * 255).astype("uint8")).resize((n * G, n * G), Image.LANCZOS)
+    d = ImageDraw.Draw(folha)
+    P = lambda u, w: (u * n * G, w * n * G)
+    for u, w, r, cor in ((.10, .66, .028, (60, 96, 170)), (.17, .70, .022, (200, 70, 80)), (.12, .75, .022, (60, 140, 90)), (.19, .63, .018, (226, 160, 50)), (.86, .65, .026, (200, 70, 80)), (.80, .71, .024, (60, 96, 170)), (.88, .74, .020, (226, 160, 50))):
+        d.polygon([P(u + math.cos(k * 1.257 + w * 9) * r * (1.0 if k % 2 else 0.7), w + math.sin(k * 1.257 + w * 9) * r) for k in range(5)], fill=cor + (255,))
+    for larg, cor in ((0.020, (120, 78, 14)), (0.014, (236, 184, 52)), (0.005, (255, 240, 168))):   # corrente
+        d.line([P(.452, .505), P(.470, .560), P(.5, .605), P(.530, .560), P(.548, .505)], fill=cor + (255,), width=int(larg * n * G), joint="curve")
+    d.rounded_rectangle(P(.470, .600) + P(.530, .640), int(.008 * n * G), fill=(236, 184, 52, 255), outline=(120, 78, 14, 255), width=6)
+    f = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", int(.034 * n * G))
+    d.text(P(.5, .620), "NA", font=f, fill=(96, 56, 8, 255), anchor="mm")
+    d.rectangle(P(.455, .845) + P(.545, .880), fill=(236, 184, 52, 255), outline=(120, 78, 14, 255), width=6)
+    return np.asarray(folha.resize((n, n), Image.LANCZOS)).astype(float) / 255
+
+
 GENTE = {
     "rodgers": {"corpo": "Male_Adult_11", "tex": tex_rodgers, "rodgers": True},
     "zaira": {"corpo": "Female_Adult_11", "tex": tex_zaira},
@@ -212,6 +268,14 @@ GENTE = {
     "garcom": {"corpo": "Male_Adult_20", "leve": True},
     "pedestre_c": {"corpo": "Male_Adult_17", "leve": True},
     "pedestre_d": {"corpo": "Female_Adult_12", "leve": True},
+    # fase 2
+    "gerente": {"corpo": "Business_Male_04", "leve": True},
+    "jeferson": {"corpo": "Delivery_Male_01", "leve": True},
+    "vigia": {"corpo": "Security_Male_01", "sem": ["equipment"], "leve": True},
+    "corrente": {"corpo": "Male_Adult_09", "cabeca": "Male_Adult_08", "tex": tex_corrente},
+    "cida": {"corpo": "Female_Adult_08", "leve": True},
+    "ajudante_a": {"corpo": "Male_Child_01", "leve": True},
+    "ajudante_b": {"corpo": "Female_Child_01", "leve": True},
 }
 ## nome: (arquivo da base, quadros, fps, ciclo?, arquivo do tronco para cima ou None)
 ANIMA = {
@@ -290,6 +354,12 @@ def montar(nome):
     bpy.ops.wm.read_factory_settings(use_empty=True)
     pasta, arm, malha = avatar(d["corpo"])
     fontes = {m.name: pasta for m in malha.data.materials}
+    for b in arm.data.bones:  # as crianças vêm com outro prefixo
+        if b.name.startswith("Bip02"):
+            velho = b.name
+            b.name = "Bip01" + velho[5:]
+            if velho in malha.vertex_groups:
+                malha.vertex_groups[velho].name = b.name
     if d.get("sem"):
         so_materiais(malha, d["sem"], False)
     if d.get("cabeca"):

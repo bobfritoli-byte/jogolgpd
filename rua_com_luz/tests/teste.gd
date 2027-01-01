@@ -81,8 +81,11 @@ func _rodar() -> void:
 	get_tree().current_scene = vazio
 	reparent(get_tree().root)
 	jogo = get_tree().root.get_node("Jogo")
-	if OS.get_environment("SO") == "historia":  # só o Modo História
-		await historia()
+	if OS.get_environment("SO").begins_with("historia"):  # só o Modo História, uma fase ou as duas
+		if OS.get_environment("SO") != "historia2":
+			await historia()
+		if OS.get_environment("SO") != "historia1":
+			await historia2()
 		print("RESULTADO: %d falha(s)" % falhas)
 		get_tree().quit(1 if falhas > 0 else 0)
 		return
@@ -234,6 +237,7 @@ func _rodar() -> void:
 	await perseguicao()
 	await perseguicao_3d()
 	await historia()
+	await historia2()
 	print("RESULTADO: %d falha(s)" % falhas)
 	get_tree().quit(1 if falhas > 0 else 0)
 
@@ -626,7 +630,7 @@ func caminhar(h: Historia, id: String) -> bool:
 	if alvo.is_empty():
 		return false
 	var g := AStarGrid2D.new()
-	var area := Rect2i(-30, -640, 60, 320) if h.lugar == "rua" else Rect2i(-24, 1, 48, 18)
+	var area := Rect2i(-60, -640, 120, 320) if h.lugar == "rua" else Rect2i(-24, 1, 48, 18)
 	g.region = area
 	g.cell_size = Vector2(0.25, 0.25)
 	g.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES
@@ -670,12 +674,12 @@ func investigar(h: Historia, id: String) -> void:
 		if p["id"] == id and h.ponto_perto().get("id", "") != id:
 			h.pos = p["pos"]
 	h.agir()
-	if Fase1.PAPEIS.has(id):
+	if h.fase.papeis.has(id):
 		await aguardar(func(): return h.get_children().any(func(n): return n is Documento and n._fechar))
 		var doc: Documento = h.get_children().filter(func(n): return n is Documento)[0]
-		doc.marcar((int(Fase1.PAPEIS[id]["certa"]) + 1) % doc.linhas.size())
+		doc.marcar((int(h.fase.papeis[id]["certa"]) + 1) % doc.linhas.size())
 		ok(not doc.resolvido, "história: linha errada não vale em %s" % id)
-		doc.marcar(int(Fase1.PAPEIS[id]["certa"]))
+		doc.marcar(int(h.fase.papeis[id]["certa"]))
 		await esperar(3)
 		doc._sair()
 	await esperar(4)
@@ -698,7 +702,7 @@ func computador(h: Historia) -> void:
 ## Senta na tenda e liga até "quantas" provas, errando a primeira.
 func pensar(h: Historia, quantas: int) -> void:
 	await aguardar(func(): return jogo.pode_agir() and not h._ocupado)
-	ok(caminhar(h, "pensar"), "história: chega à almofada")
+	ok(caminhar(h, "pensar"), "história: chega ao lugar de pensar")
 	h.agir()
 	await aguardar(func(): return h.get_children().any(func(n): return n is Mente))
 	var m: Mente = h.get_children().filter(func(n): return n is Mente)[0]
@@ -706,7 +710,7 @@ func pensar(h: Historia, quantas: int) -> void:
 		await aguardar(func(): return m.atual != "" or (m.pendentes.is_empty() and m._t > 2.0))
 		if m.atual == "":
 			break
-		var certo: String = Mente.LIGACOES[m.atual][1]
+		var certo: String = m.ligacoes[m.atual][1]
 		var antes := m.feitas.size()
 		m.ligar("na" if certo != "na" else "lista")
 		if m.feitas.size() != antes:
@@ -834,5 +838,97 @@ func historia() -> void:
 		await aguardar(func(): return h.fase.etapa == Fase1.FIM and is_instance_valid(h._painel))
 		ok(h.fase.pistas.size() == Fase1.TOTAL, "história: %d de %d pistas" % [h.fase.pistas.size(), Fase1.TOTAL])
 		print("     andando: %.0f s" % h.tempo)
+	Perseguicao3D.escolha_leve = -1
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(Historia.ARQ))
+
+
+## A Fase 2 inteira: banco, pensão, sala 12, a briga e o grafo do dinheiro.
+func historia2() -> void:
+	for leve in 2:
+		Perseguicao3D.escolha_leve = leve
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(Historia.ARQ))
+		Historia.qual = 2
+		var h: Historia = await abrir_nova("Historia")
+		if h == null:
+			return
+		ok(h.fase is Fase2 and h.rua is Calcadao3D, "fase 2: abre no calçadão")
+		ok(Fase2.PAPEIS.values().all(func(p): return p["certa"] < p["linhas"].size() and p["nota"].size() == 2), "fase 2: papéis completos")
+		var q: Dictionary = Fase2.QUADRO
+		ok(q["ligacoes"].size() == Fase2.TOTAL and q["ligacoes"].keys().all(func(p): return q["volta"].has(p) and q["centros"].has(q["ligacoes"][p][1])), "fase 2: %d provas no quadro" % q["ligacoes"].size())
+		h.comecar()
+		await aguardar(func(): return jogo.pode_agir())
+		for id in ["p_banco", "p_pensao", "p_escritorio"]:
+			await investigar(h, id)
+			ok(h.lugar == "rua", "fase 2: %s só abre na hora certa" % id)
+		await investigar(h, "rodgers")
+		ok(h.fase.conhece_rodgers and "Lourdes" in h.fase.dica(), "fase 2: o Rodgers dá a primeira dica")
+		var dicas := {}
+		for e in Fase2.FIM + 1:
+			h.fase.etapa = e
+			dicas[h.fase.dica()] = true
+		h.fase.etapa = Fase2.CHEGAR
+		ok(dicas.size() == Fase2.FIM + 1, "fase 2: cada etapa tem a sua dica")
+		for id in ["ajudante_a", "ajudante_b", "Olhar o motor", "vigia", "Olhar as flores", "renda", "placas", "Olhar o cartaz grande", "gato_laranja", "Olhar o bondinho", "capivara", "cida", "caramelo", "Olhar a igreja", "Olhar a estufa"]:
+			await investigar(h, id)
+		ok(h.fase.caramelo and h.fase.conhece_capivara and h.fase.falou_ajudantes, "fase 2: bichos e ajudantes respondem")
+		h.pos = Vector3(2.2, 0, -137.0)
+		h._ritmo = 3.0
+		h.fase._mover_pombos(0.016)
+		ok(h.fase._pombos.any(func(p): return p["voa"] > 0.0), "fase 2: os pombos voam de quem corre")
+		h._ritmo = 0.0
+		await investigar(h, "lourdes")
+		ok(h.fase.etapa == Fase2.PIX, "fase 2: ela conta do Pix")
+		await investigar(h, "pix")
+		await investigar(h, "p_banco")
+		ok(h.lugar == "banco", "fase 2: entra no banco")
+		for id in ["gerente", "cartaz_med", "caderneta", "Usar o caixa eletrônico", "Olhar o cofre", "lourdes", "contrato"]:
+			await investigar(h, id)
+		ok(h.fase.etapa == Fase2.RASTRO, "fase 2: o contrato leva ao Jéferson")
+		await investigar(h, "sai")
+		await investigar(h, "cida")
+		if leve == 1:
+			h._salvar()
+			h = await abrir_nova("Historia")
+			var cf := ConfigFile.new()
+			cf.load(Historia.ARQ)
+			h.comecar(cf)
+			await esperar(5)
+			ok(h.fase.etapa == Fase2.PENSAO and h.fase.pistas.size() == 7 and h.fase.conhece_capivara, "fase 2: continua de onde parou (%d pistas)" % h.fase.pistas.size())
+		await investigar(h, "p_pensao")
+		for id in ["jeferson", "Olhar a bolsa de entrega", "Olhar pela janela", "celular", "selfie"]:
+			await investigar(h, id)
+		ok(h.fase.etapa == Fase2.SALA, "fase 2: o celular e a ficha levam à sala 12")
+		await investigar(h, "sai")
+		await investigar(h, "p_escritorio")
+		for id in ["telefone", "Olhar a trituradora", "Ler o quadro", "lista", "recibo"]:
+			await investigar(h, id)
+		ok(h.fase.etapa == Fase2.BRIGA, "fase 2: com as provas, vem encrenca")
+		ok(caminhar(h, "sai"), "fase 2: sai do prédio")
+		h.agir()
+		await aguardar(func(): return not h._duelo.is_empty())
+		h.clareza = 60.0
+		var antes: float = h.clareza
+		h._duelo["toque"] = -int(h._duelo["lado"])  # erra a primeira de propósito
+		await aguardar(func(): return h.clareza < antes)
+		ok(h.clareza < antes, "fase 2: desviar para o lado errado custa clareza")
+		for i in 3:
+			await aguardar(func(): return not h._duelo.is_empty() and h._duelo["feitos"] == i and h._duelo["certo"] == 0)
+			h._duelo["toque"] = h._duelo["lado"]
+			await aguardar(func(): return h._duelo.is_empty() or h._duelo["feitos"] == i + 1)
+		await aguardar(func(): return h.fase._brigou and jogo.pode_agir() and not h._ocupado)
+		ok(h._duelo.is_empty() and h.hud.visible, "fase 2: três desvios vencem a briga")
+		await investigar(h, "mochila")
+		ok(h.fase.etapa == Fase2.PENSAR and h._vilao.is_empty(), "fase 2: a mochila entrega o caderno")
+		await pensar(h, 4)
+		ok(h.fase.etapa == Fase2.PENSAR and h.grafo.size() == 4 and h.clareza == 100.0, "fase 2: o raciocínio fica guardado")
+		await pensar(h, 99)
+		ok(h.fase.etapa == Fase2.CONTAR and h.grafo.size() == Fase2.TOTAL, "fase 2: %d provas mostram o caminho do dinheiro" % h.grafo.size())
+		await investigar(h, "jeferson")
+		ok(caminhar(h, "lourdes"), "fase 2: volta à Dona Lourdes")
+		h.agir()
+		await aguardar(func(): return h.fase.etapa == Fase2.FIM and is_instance_valid(h._painel))
+		ok(h.fase.pistas.size() == Fase2.TOTAL, "fase 2: %d de %d pistas" % [h.fase.pistas.size(), Fase2.TOTAL])
+		print("     andando: %.0f s" % h.tempo)
+	Historia.qual = 1
 	Perseguicao3D.escolha_leve = -1
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(Historia.ARQ))
