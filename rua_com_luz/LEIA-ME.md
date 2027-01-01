@@ -111,3 +111,35 @@ O disco com as vozes roubadas na Fase 3 vai a leilão num baile beneficente, num
 - No navegador, o modo leve agora começa ligado também no computador: a rua completa da Fase 1 apareceu vazia num navegador de teste.
 - Testar só esta fase: `SO=historia4 godot --headless --path . res://tests/teste.tscn`
 - Falta testar: desempenho em celular de verdade e ritmo das conversas com jogadores.
+
+## Modo História: Fase 5 ("A faixa 1")
+
+A voz da Zaíra no disco saiu de uma exposição num museu em forma de olho. O detetive compara ondas de som, recusa uma senha emprestada, acha três papéis no acervo e alcança o ônibus das cinco, de moto, para falar com o rapaz de capuz. São 10 pistas.
+
+- `scripts/Fase5.gd`: enredo, papéis, falas, quadro de provas e "O que é real", com as fontes. Para mudar textos, é só aqui.
+- `scripts/Museu3D.gd`: a praça, a estação-tubo, o biarticulado, a rampa e o museu. Desenhos próprios, inspirados em Curitiba.
+- `scripts/Ondas.gd`: a comparação de ondas de som.
+- `tools/preparar_fase5.py`: refaz os objetos das Fases 5 e 6 em `assets/historia/`.
+- Testar só esta fase: `SO=historia5 godot --headless --path . res://tests/teste.tscn`
+
+## Modo História: Fase 6 ("A última ficha"), o final
+
+O jardim com a estufa, a tenda reencontrada, a torre panorâmica, a fuga da vilã, o desligamento seguro, o aviso às vítimas e a última ligação no orelhão. São 14 pistas, 7 delas trazidas dos casos anteriores.
+
+- `scripts/Fase6.gd`: enredo, papéis, falas, as três mentiras, o aviso e "O que é real", com as fontes.
+- `scripts/Jardim3D.gd`: o jardim, o labirinto, o orelhão, a estufa e o alto da torre.
+- `assets/gente/`: quatro pessoas novas nas Fases 5 e 6, também da Microsoft Rocketbox (MIT).
+- Testar só esta fase: `SO=historia6 godot --headless --path . res://tests/teste.tscn`
+
+## A moto no Modo História
+
+A porta "Perseguição" da tela inicial virou "Passeio de moto". As perseguições agora são parte das Fases 5 e 6, e em toda fase a moto fica estacionada perto do começo: dá para subir, rodar pela cidade e descer em qualquer lugar da história.
+
+- `scripts/Pilotagem.gd`: a pilotagem (acelerar, frear, derrapar, empinar, saltar), câmera, trânsito, mapa, velocímetro e as missões `livre`, `seguir` e `placa`. A velocidade máxima fica nas constantes do começo; força e aderência, na função `passo`.
+- `scripts/Cidade3D.gd`: a cidade aberta, com 16 quarteirões, rampas e os seis lugares da história.
+- `scripts/Moto3D.gd`: a moto e o piloto. `scripts/Passeio.gd`: o passeio aberto pela tela inicial.
+- `scripts/Historia.gd`: `h.pilotar({...})` abre uma missão de moto em qualquer fase.
+- PC: W acelera, S freia e dá ré, A e D viram, Espaço derrapa, Shift empina. Celular: polegar esquerdo vira, botões à direita.
+- A perseguição antiga (`Perseguicao.gd` e `Perseguicao3D.gd`) continua nos arquivos, e a 2D segue como caso extra da Academia.
+- Testar só a moto: `SO=historiam godot --headless --path . res://tests/teste.tscn`
+- Falta testar: celular de verdade, sons e dificuldade com jogadores.

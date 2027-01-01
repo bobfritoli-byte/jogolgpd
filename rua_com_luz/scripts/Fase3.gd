@@ -179,6 +179,7 @@ func _init() -> void:
 	salas = ["saguao", "central", "gabinete"]
 	portas = {"saguao": "predio", "central": "predio", "gabinete": "gabinete"}
 	entradas = {"saguao": Vector3(-4.6, 0, 1.5), "saguao<central": Vector3(2.9, 0, 1.9), "central": Vector3(-8.5, 0, 1.6), "gabinete": Vector3(-3.9, 0, 1.6)}
+	moto_em = [Vector3(3.3, 0.0, -84.9), Vector3(0.1, 0, -1)]
 	inicio = [Vector3(0.8, 0, -85.4), Vector3(0.05, 0, -1)]
 	meias = {"saguao": 5.4, "central": 9.0, "gabinete": 4.7}
 	meias_camera = {"saguao": 2.5, "central": 6.3, "gabinete": 1.9}

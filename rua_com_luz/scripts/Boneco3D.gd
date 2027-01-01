@@ -9,7 +9,7 @@ extends Node3D
 signal pisou
 
 const PASTA := "res://assets/gente/"
-const MULHERES := ["lourdes", "celia", "pedestre_a", "zaira", "ivone", "carla", "pedestre_d", "cida", "ajudante_b", "suelen", "neide", "priscila", "helena", "violeta"]
+const MULHERES := ["lourdes", "celia", "pedestre_a", "zaira", "ivone", "carla", "pedestre_d", "cida", "ajudante_b", "suelen", "neide", "priscila", "helena", "violeta", "irene", "amina"]
 ## [luz geral, luz de cima, direção de onde ela vem]
 const AMBIENTES := {
 	"rua": [Color(0.36, 0.38, 0.56), Color(0.42, 0.46, 0.66), Vector3(0.3, 0.9, 0.35)],
@@ -21,6 +21,12 @@ const AMBIENTES := {
 	"parque": [Color(0.44, 0.45, 0.60), Color(0.46, 0.44, 0.50), Vector3(0.25, 0.85, 0.4)],
 	"salao": [Color(0.60, 0.54, 0.50), Color(0.50, 0.42, 0.32), Vector3(0.1, 0.9, 0.5)],
 	"bastidor": [Color(0.52, 0.48, 0.52), Color(0.44, 0.38, 0.32), Vector3(0.1, 0.8, 0.6)],
+	"olho": [Color(0.70, 0.71, 0.73), Color(0.36, 0.35, 0.33), Vector3(0.1, 0.9, 0.5)],
+	"acervo": [Color(0.56, 0.56, 0.54), Color(0.42, 0.38, 0.30), Vector3(-0.3, 0.8, 0.6)],
+	"onibus": [Color(0.66, 0.66, 0.66), Color(0.38, 0.36, 0.32), Vector3(0.1, 0.9, 0.5)],
+	"jardim": [Color(0.68, 0.64, 0.62), Color(0.56, 0.44, 0.30), Vector3(-0.45, 0.6, 0.55)],
+	"estufa": [Color(0.70, 0.72, 0.66), Color(0.44, 0.40, 0.28), Vector3(-0.3, 0.85, 0.5)],
+	"mirante": [Color(0.50, 0.48, 0.60), Color(0.48, 0.38, 0.40), Vector3(0.3, 0.7, 0.6)],
 	"saguao": [Color(0.50, 0.50, 0.46), Color(0.36, 0.35, 0.29), Vector3(0.1, 0.9, 0.5)],
 	"central": [Color(0.60, 0.63, 0.60), Color(0.40, 0.42, 0.38), Vector3(0.1, 0.9, 0.5)],
 	"gabinete": [Color(0.46, 0.40, 0.38), Color(0.40, 0.31, 0.22), Vector3(-0.35, 0.75, 0.6)],
@@ -36,7 +42,7 @@ static var _sombreador: Shader
 var sentado := false
 var pensando := false             # sentado, mão no queixo e olhos fechados
 var falando := false
-var danca := ""                   # "conduz" ou "segue": braços de quem dança junto
+var danca := ""                   # "conduz", "segue" ou "pilota": braços no par ou no guidão
 var rotina: Array = []            # sentado na mesa: animações que se alternam
 var _troca := 0.0
 var rumo := 0.0
@@ -281,6 +287,47 @@ func dar_fone() -> void:
 	presa.add_child(m)
 
 
+## Capacete aberto na frente: uma casca sem o pedaço do rosto, com aba e faixa.
+func dar_capacete(tinta: Color) -> void:
+	var presa := BoneAttachment3D.new()
+	presa.bone_name = "Bip01 Head"
+	_esq.add_child(presa)
+	var osso := _esq.find_bone("Bip01 Head")
+	var base := _esq.get_bone_global_rest(osso)
+	var volta := base.affine_inverse()
+	var olho := _esq.find_bone("Bip01 REye")
+	var c := Vector3(0, _esq.get_bone_global_rest(olho).origin.y + 0.012, base.origin.z + 0.008) if olho >= 0 else base.origin + Vector3(0, 0.10, 0.02)
+	var r := Vector3(0.122, 0.150, 0.146)
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for i in 9:
+		for j in 20:
+			var e0 := lerpf(-0.72, PI / 2.0, i / 9.0)
+			var e1 := lerpf(-0.72, PI / 2.0, (i + 1) / 9.0)
+			var g0 := TAU * j / 20.0
+			var g1 := TAU * (j + 1) / 20.0
+			if absf(wrapf((g0 + g1) / 2.0, -PI, PI)) < 1.05 and e1 < 0.62:
+				continue  # o rosto
+			var t := tinta if absf(sin((g0 + g1) / 2.0)) > 0.25 else Color(0.96, 0.94, 0.88)
+			for v in [[e0, g0], [e1, g1], [e0, g1], [e0, g0], [e1, g0], [e1, g1]]:
+				var p := Vector3(sin(v[1]) * cos(v[0]) * r.x, sin(v[0]) * r.y, cos(v[1]) * cos(v[0]) * r.z)
+				st.set_color(t * (0.72 + 0.28 * clampf(sin(v[0]) + 0.4, 0.0, 1.0)))
+				st.add_vertex(volta * (c + p))
+	for k in 7:  # aba
+		var g := -0.9 + k * 0.3
+		for v in [[g - 0.15, 0.0], [g + 0.15, 0.0], [g + 0.15, 1.0], [g - 0.15, 0.0], [g + 0.15, 1.0], [g - 0.15, 1.0]]:
+			st.set_color(tinta.darkened(0.45))
+			st.add_vertex(volta * (c + Vector3(sin(v[0]) * (r.x * 0.84 + v[1] * 0.03), 0.082 - v[1] * 0.012, cos(v[0]) * (r.z * 0.84 + v[1] * 0.05))))
+	var m := MeshInstance3D.new()
+	m.mesh = st.commit()
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.vertex_color_use_as_albedo = true
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	m.material_override = mat
+	presa.add_child(m)
+
+
 ## Taco de beisebol na mão direita, para o capanga.
 func dar_taco() -> void:
 	var presa := BoneAttachment3D.new()
@@ -509,6 +556,7 @@ func _girar_no_mundo(osso: int, r: Basis) -> void:
 ## Braços de baile, no espaço do esqueleto (frente +Z, esquerda +X): [braço, antebraço].
 const BRACOS := {
 	"conduz": {"L": [Vector3(0.80, -0.50, 0.34), Vector3(0.30, 0.62, 0.72)], "R": [Vector3(-0.50, -0.66, 0.56), Vector3(0.52, 0.02, 0.85)]},
+	"pilota": {"L": [Vector3(0.34, -0.62, 0.70), Vector3(0.10, -0.04, 1.0)], "R": [Vector3(-0.34, -0.62, 0.70), Vector3(-0.10, -0.04, 1.0)]},
 	"segue": {"R": [Vector3(-0.80, -0.50, 0.34), Vector3(-0.30, 0.62, 0.72)], "L": [Vector3(0.46, -0.34, 0.82), Vector3(-0.05, 0.36, 0.93)]},
 }
 

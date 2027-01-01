@@ -36,7 +36,7 @@ func abrir(d: Dictionary) -> void:
 	_rotulo("Para: " + d["para"], Vector2(62, 38), 516, 12, Color(0.16, 0.18, 0.3))
 	_rotulo("Assunto: " + d["assunto"], Vector2(62, 55), 516, 12, Color(0.16, 0.18, 0.3))
 	_rotulo(d["texto"], Vector2(62, 76), 516, 11, Color(0.3, 0.32, 0.42))
-	_rotulo("ANEXOS: marque só o que prova o golpe", Vector2(62, 112), 516, 11, Color(0.55, 0.15, 0.2))
+	_rotulo(d.get("chamada", "ANEXOS: marque só o que prova o golpe"), Vector2(62, 112), 516, 11, Color(0.55, 0.15, 0.2))
 	for i in d["anexos"].size():
 		var b := Button.new()
 		b.toggle_mode = true
@@ -49,7 +49,7 @@ func abrir(d: Dictionary) -> void:
 		_botoes.append(b)
 		marcados.append(false)
 		_escrever(i)
-	_aviso = _rotulo("Denúncia boa é completa e enxuta.", Vector2(62, 262), 516, 11, Color(0.25, 0.27, 0.4))
+	_aviso = _rotulo(d.get("dica", "Denúncia boa é completa e enxuta."), Vector2(62, 262), 516, 11, Color(0.25, 0.27, 0.4))
 	_aviso.size.y = 44
 	_barra = ColorRect.new()
 	_barra.color = Color(0.25, 0.65, 0.4)
@@ -57,7 +57,7 @@ func abrir(d: Dictionary) -> void:
 	_barra.size = Vector2(0, 5)
 	add_child(_barra)
 	_mandar = Button.new()
-	_mandar.text = "Enviar para a polícia"
+	_mandar.text = d.get("botao", "Enviar para a polícia")
 	_mandar.position = Vector2(402, 316)
 	_mandar.size = Vector2(176, 27)
 	_mandar.pressed.connect(mandar)

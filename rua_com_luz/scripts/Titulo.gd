@@ -25,9 +25,9 @@ func _ready() -> void:
 	var ids: Array = Jogo.casos.keys()
 	var feitos := ids.filter(func(c): return Jogo.melhores.has(c)).size()
 	var portas := [
-		["Modo História", "Ande pela cidade, procure pistas e siga o vazamento até o culpado", "PROTÓTIPO · FASE 1", "historia", Color(1.0, 0.5, 0.6), _historia],
+		["Modo História", "Ande pela cidade, procure pistas e siga o vazamento até o culpado", "6 FASES · COM PERSEGUIÇÃO DE MOTO", "historia", Color(1.0, 0.5, 0.6), _historia],
 		["Academia", "Escolha um caso no quadro e aprenda a reconhecer cada golpe", "%d de %d resolvidos" % [feitos, ids.size()], "caso03", Color(0.4, 0.95, 0.9), _ir_casos],
-		["Perseguição", "Alcance o vazador, anote a placa e registre a ocorrência", "Ação rápida", "perseguicao", Color(1.0, 0.8, 0.35), _perseguir_3d],
+		["Passeio de moto", "A cidade aberta: ruas, praças, rampas e os lugares da história", "Passeio livre", "passeio", Color(1.0, 0.6, 0.8), _passear],
 	]
 	var academia: Button
 	for k in portas.size():
@@ -120,9 +120,9 @@ func _comecar(caso := 2) -> void:
 	Jogo.ir(Jogo.dados_caso()["inicio"])
 
 
-func _perseguir_3d() -> void:
+func _passear() -> void:
 	Jogo.som("blip")
-	Jogo.ir("res://cenas/Perseguicao3D.tscn")
+	Jogo.ir("res://cenas/Passeio.tscn")
 
 
 func _ir_casos() -> void:

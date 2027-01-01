@@ -30,6 +30,9 @@ var ceu := [Color(0.045, 0.045, 0.11), Color(0.075, 0.075, 0.16), 0.013]  # fund
 var luz_geral := [Color(0.55, 0.56, 0.85), 0.72]
 var luz_da_rua := "rua"           # ambiente das pessoas na rua (Boneco3D.AMBIENTES)
 var som_da_rua := -16.0           # volume da chuva
+var moto_em: Array = []           # [onde, para onde aponta] a moto estacionada
+var frase_da_moto := "Minha moto. Velha e teimosa. Somos dois."
+var longe := 190.0                # até onde a câmera enxerga
 var pensar_em := {}               # onde ele se senta para pensar
 
 
@@ -96,6 +99,48 @@ func recuperar(ler: Callable) -> void:
 
 
 # ---------------------------------------------------------------- ajudas para escrever a fase
+
+## O caramelo segue o detetive desde a fase em que os dois se conheceram.
+func _trazer_caramelo(quantas: int) -> void:
+	var cf := ConfigFile.new()
+	if cf.load(Historia.ARQ) == OK:
+		for f in quantas:
+			caramelo = caramelo or cf.get_value("fase%d" % (f + 1), "caramelo", false)
+
+
+## lista: [[bicho, onde, para onde olha]]
+func _soltar_bichos(lista: Array) -> void:
+	for b in lista:
+		var no := Node3D.new()
+		no.position = b[1]
+		h.rua.add_child(no)
+		h.rua.sombra(no, 0.5)
+		var f := Bicho3D.criar(b[0])
+		no.add_child(f)
+		f.ambiente(luz_da_rua)
+		f.encarar(b[2])
+		h._bichos[b[0]] = {"no": no, "fig": f, "v": 0.0, "casa": b[1], "medo": 0.0}
+
+
+## lista: [[boneco, x, onde começa, de, até, sentido]], em metros ao longo da rua
+func _soltar_passeio(lista: Array) -> void:
+	for p in lista:
+		var no := Node3D.new()
+		h.rua.add_child(no)
+		h.rua.sombra(no, 0.9)
+		var fig := h._boneco(no, p[0])
+		fig.ambiente(luz_da_rua)
+		h._passeio.append({"no": no, "fig": fig, "x": p[1], "s": p[2], "de": p[3], "ate": p[4], "dir": p[5]})
+
+
+func _mover_bichos_soltos(dt: float) -> void:
+	h._mover_caramelo(dt)
+	for b in h._bichos:
+		if b != "caramelo":
+			var g: Dictionary = h._bichos[b]
+			g["fig"].mover(dt, 0.0, Vector3.ZERO, g["no"].position.distance_to(h.pos))
+	h._ver_bichos()
+
 
 func _papel(id: String, pos: Vector3, texto: String) -> Dictionary:
 	return {"id": id, "img": id, "pos": pos, "texto": texto, "item": true, "acao": _examinar.bind(id)}

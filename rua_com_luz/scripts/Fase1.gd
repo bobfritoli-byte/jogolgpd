@@ -92,6 +92,8 @@ func _init() -> void:
 	salas = ["casa", "agencia", "tenda"]
 	portas = {"casa": "sobrados", "agencia": "cambio", "tenda": "tenda"}
 	entradas = {"casa": Vector3(-4.0, 0, 1.3), "agencia": Vector3(4.6, 0, 1.3), "tenda": Vector3(1.0, 0, 0.8)}
+	frase_da_moto = "Minha moto. Molhada, velha e teimosa. Somos dois."
+	moto_em = [Vector3(4.35, 0.0, -87.0), Vector3(0, 0, -1)]
 	inicio = [Vector3(5.9, 0, -88.0), Vector3(-0.4, 0, -1)]
 	meias = {"casa": 5.1, "agencia": 5.6, "tenda": 3.35}
 	meias_camera = {"casa": 2.7, "agencia": 3.0, "tenda": 0.7}
@@ -195,7 +197,6 @@ func pontos(lugar: String) -> Array:
 				_olhar(Vector3(3.3, 0.9, -90.3), "Olhar o sedã prata", ["O carro do Rodgers. Ele podia inventar qualquer carro para este mundo. Trouxe o dele.", "Placa parece pouca coisa. Junte com nome e endereço, e já dá para seguir alguém."]),
 				_papel("folheto", Vector3(-5.9, 0.18, -112.5), "Ver o folheto"),
 				_papel("cartaz", Vector3(-5.24, 1.15, -120.2), "Ler o cartaz"),
-				_olhar(Vector3(4.35, 0.5, -87.0), "Olhar a moto", ["Minha moto. Molhada, velha e teimosa. Somos dois."]),
 				_olhar(Vector3(5.4, 0.3, -114.0), "Revirar a lixeira", ["Guarda-chuva quebrado, copo de café... e um extrato de alguém, inteirinho.", "Papel com dado pessoal se pica antes de jogar fora. Ninguém aprende."]),
 				{"id": "orelhao", "pos": Vector3(-5.2, 1.2, -104.5), "texto": "Usar o orelhão", "acao": _orelhao, "alto": 0.9, "raio": 1.3},
 				_olhar(Vector3(-6.0, 1.2, -139.0), "Ler as manchetes", ["\"PREVIDÊNCIA NEGA VAZAMENTO: 'está tudo sob controle'\".", "Negar é rápido. Avisar as pessoas é que demora."]),

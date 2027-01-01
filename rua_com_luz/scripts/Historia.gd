@@ -59,6 +59,8 @@ var _foco: Boneco3D               # com quem ele está conversando
 var _quem_fala := ""
 var _soltos: Array = []           # bola e latinha: {no, raio, v}
 var _ocupado := false
+var _moto: Moto3D                 # a dele, estacionada
+var pilotagem: Pilotagem          # enquanto ele está na moto
 var _andando_so := false          # indo sozinho até alguém
 var clareza := 100.0              # poder de análise: gasta errando, volta pensando
 var grafo: Array = []             # provas já ligadas na cabeça dele
@@ -83,7 +85,7 @@ func _ready() -> void:
 	Jogo.trilha("ultima_ficha")
 	_toque = DisplayServer.is_touchscreen_available()
 	_leve = Perseguicao3D.leve_sozinho() if Perseguicao3D.escolha_leve < 0 else Perseguicao3D.escolha_leve == 1
-	fase = [Fase1, Fase2, Fase3, Fase4][qual - 1].new()
+	fase = [Fase1, Fase2, Fase3, Fase4, Fase5, Fase6][qual - 1].new()
 	fase.h = self
 	_montar()
 	hud.visible = false
@@ -122,6 +124,13 @@ func _montar() -> void:
 	rua.construir()
 	_barreiras["rua"] = rua.barreiras
 	fase.enfeitar()
+	if not fase.moto_em.is_empty():
+		var m := Moto3D.criar(rua, Color(0.16, 0.36, 0.32))
+		rua.add_child(m)
+		m.position = fase.moto_em[0]
+		m.rotation = Vector3(0, atan2(-fase.moto_em[1].x, -fase.moto_em[1].z), 0)
+		m.inclinar(0.13, 0.0, 0.25)  # no descanso
+		_moto = m
 	_dentro = fase.criar_rua()
 	_dentro.leve = true  # nos interiores a luz é toda pintada
 	_mundo.add_child(_dentro)
@@ -138,7 +147,7 @@ func _montar() -> void:
 	rua.sombra(_corpo, 1.1)
 	_camera = Camera3D.new()
 	_camera.near = 0.1
-	_camera.far = 190.0
+	_camera.far = fase.longe
 	_camera.fov = 58.0
 	_mundo.add_child(_camera)
 	_camera.make_current()
@@ -194,8 +203,6 @@ func _boneco(pai: Node3D, quem: String) -> Boneco3D:
 
 
 func _enfeitar_rua() -> void:
-	var moto := rua.figura(rua, rua.lisa("cenario/rua/moto"), Vector3(4.35, 0, -87.0), true)
-	moto.pixel_size = 0.026
 	_barreiras["rua"].append(Rect2(3.7, -87.6, 1.3, 1.2))
 	var banco := rua.figura(rua, rua.lisa("historia/banco"), Vector3(7.15, 0.16, -107.0))
 	banco.rotation.y = -PI / 2.0
@@ -351,9 +358,9 @@ func _convidar() -> void:
 	if _toque:
 		teclas = "Deite o celular. Polegar esquerdo: um pouco anda, até o fim corre. Arraste do lado direito para olhar em volta e toque em INVESTIGAR."
 	var botoes := [["Continuar", comecar.bind(guardado)], ["Começar do início", comecar]] if tem else [["Começar", comecar]]
-	for n in range(1, 5):
+	for n in range(1, 7):
 		if n != fase.numero:
-			botoes.append(["Ir para a Fase %d" % n, trocar_fase.bind(n)])
+			botoes.append(["Fase %d" % n, trocar_fase.bind(n)])
 	botoes += [["Modo leve: %s" % ("ligado" if _leve else "desligado"), func():
 		Perseguicao3D.escolha_leve = 0 if _leve else 1
 		Jogo.som("blip")
@@ -522,6 +529,8 @@ func refazer_pontos() -> void:
 	_brilhos.clear()
 	_gente.clear()
 	pontos = fase.pontos(lugar)
+	if lugar == "rua" and not fase.moto_em.is_empty():
+		pontos.append({"id": "moto", "pos": fase.moto_em[0], "texto": "Subir na moto", "acao": _passear, "alto": 1.25, "raio": 1.5, "peso": 0.35})
 	var pai: Node3D = rua if lugar == "rua" else _salas[lugar]
 	for p in pontos:
 		p["no"] = null
@@ -716,6 +725,47 @@ func acordar() -> void:
 	await create_tween().tween_property(Jogo._fade, "color:a", 0.0, 0.35).finished
 	Jogo.liberar()
 	_ocupado = false
+
+
+## Sobe na moto e sai para a cidade aberta. Devolve como a viagem terminou.
+func pilotar(missao: Dictionary) -> String:
+	_ocupado = true
+	Jogo.bloquear()
+	_soltar_dedos()
+	_salvar()
+	await create_tween().tween_property(Jogo._fade, "color:a", 1.0, 0.4).finished
+	_palco(false)
+	pilotagem = Pilotagem.new()
+	pilotagem.missao = missao
+	add_child(pilotagem)
+	var como: String = await pilotagem.acabou
+	if como.begins_with("fase:") and int(como.trim_prefix("fase:")) != fase.numero:
+		pilotagem = null
+		trocar_fase(int(como.trim_prefix("fase:")))
+		return como
+	pilotagem.queue_free()
+	pilotagem = null
+	_palco(true)
+	_camera_para(1.0)
+	create_tween().tween_property(Jogo._fade, "color:a", 0.0, 0.4)
+	Jogo.liberar()
+	_ocupado = false
+	return como
+
+
+## Recolhe ou devolve o mundo a pé, enquanto a moto usa a tela.
+func _palco(sim: bool) -> void:
+	_mundo.render_target_update_mode = SubViewport.UPDATE_WHEN_VISIBLE if sim else SubViewport.UPDATE_DISABLED
+	(_mundo.get_parent() as Control).visible = sim
+	_tela.visible = sim
+	hud.visible = sim
+	_chuva.visible = sim and lugar == "rua" and fase.chove
+	set_process(sim)
+
+
+func _passear() -> void:
+	await Jogo.dialogo.falar([["Detetive", fase.frase_da_moto]])
+	await pilotar({"tipo": "livre", "titulo": "PASSEIO LIVRE", "texto": "A cidade inteira, no fim da tarde. Cada círculo de luz é um lugar da história: pare dentro dele e desça da moto para continuar de lá.\n\nTem rampa nas praças. O detetive nega que saiba disso.", "inicio": Cidade3D.saida_de(fase.numero)})
 
 
 ## Mostra uma imagem grande enquanto as falas correm embaixo.

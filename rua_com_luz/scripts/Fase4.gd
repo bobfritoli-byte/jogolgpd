@@ -152,6 +152,7 @@ func _init() -> void:
 	salas = ["salao", "bastidor", "tenda"]
 	portas = {"salao": "teatro", "bastidor": "teatro", "tenda": "tenda"}
 	entradas = {"salao": Vector3(-8.9, 0, 2.3), "salao<bastidor": Vector3(3.85, 0, 1.6), "bastidor": Vector3(-4.4, 0, 1.5), "tenda": Vector3(1.0, 0, 0.8)}
+	moto_em = [Vector3(-3.0, 0.16, -84.9), Vector3(0.5, 0, -1)]
 	inicio = [Vector3(0.3, 0, -85.6), Vector3(0.05, 0, -1)]
 	meias = {"salao": 9.6, "bastidor": 5.0, "tenda": 3.35}
 	meias_camera = {"salao": 6.9, "bastidor": 2.3, "tenda": 0.7}
@@ -1154,6 +1155,7 @@ func _danca() -> void:
 func encerrar() -> void:
 	h.fechar_janela()
 	Jogo.som("blip")
-	h.janela("FIM DA FASE 4", "Pistas encontradas: %d de %d\n%s\n\nPontas soltas: quem gravou a voz da Zaíra há quatro anos? Quem era o comprador do telefone? E de quem é a mão que move a tenda?\n\nFase 5: a faixa 1. Em construção." % [pistas.size(), TOTAL, "Você achou tudo. Até o pato ficou sem opinião." if pistas.size() == TOTAL else "Ainda ficou coisa para achar na praça ou no salão."], [
+	h.janela("FIM DA FASE 4", "Pistas encontradas: %d de %d\n%s\n\nPontas soltas: quem gravou a voz da Zaíra há quatro anos? Quem era o comprador do telefone? E de quem é a mão que move a tenda?\n\nAs respostas estão na Fase 5: a faixa 1." % [pistas.size(), TOTAL, "Você achou tudo. Até o pato ficou sem opinião." if pistas.size() == TOTAL else "Ainda ficou coisa para achar na praça ou no salão."], [
+		["Ir ao museu: Fase 5", func(): h.trocar_fase(5)],
 		["Voltar ao início", func(): Jogo.ir("res://cenas/Titulo.tscn")],
 		["Jogar de novo", func(): h.trocar_fase(4)], ["Rever a Fase 3", func(): h.trocar_fase(3)]])

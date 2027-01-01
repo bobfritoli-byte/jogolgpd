@@ -396,6 +396,11 @@ GENTE = {
     "porteiro": {"corpo": "Business_Male_06", "leve": True},
     "helena": {"corpo": "Business_Female_01", "leve": True},
     "violeta": {"corpo": "Female_Party_02", "tex": tex_violeta, "leve": True},
+    # fase 5
+    "amina": {"corpo": "Female_Adult_10", "leve": True},
+    "irene": {"corpo": "Female_Adult_14", "leve": True},
+    "ademir": {"corpo": "Male_Adult_10", "leve": True},
+    "davi": {"corpo": "Male_Adult_04", "leve": True},
 }
 ## nome: (arquivo da base, quadros, fps, ciclo?, arquivo do tronco para cima ou None)
 ANIMA = {

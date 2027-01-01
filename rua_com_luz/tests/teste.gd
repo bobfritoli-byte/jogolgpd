@@ -82,7 +82,7 @@ func _rodar() -> void:
 	reparent(get_tree().root)
 	jogo = get_tree().root.get_node("Jogo")
 	if OS.get_environment("SO").begins_with("historia"):  # só o Modo História, uma fase ou as duas
-		for n in [["1", historia], ["2", historia2], ["3", historia3], ["4", historia4]]:
+		for n in [["1", historia], ["2", historia2], ["3", historia3], ["4", historia4], ["5", historia5], ["6", historia6], ["m", pilotagem]]:
 			if OS.get_environment("SO") in ["historia", "historia" + n[0]]:
 				await n[1].call()
 		print("RESULTADO: %d falha(s)" % falhas)
@@ -239,6 +239,9 @@ func _rodar() -> void:
 	await historia2()
 	await historia3()
 	await historia4()
+	await historia5()
+	await historia6()
+	await pilotagem()
 	print("RESULTADO: %d falha(s)" % falhas)
 	get_tree().quit(1 if falhas > 0 else 0)
 
@@ -664,6 +667,8 @@ func caminhar(h: Historia, id: String) -> bool:
 			h.tempo += 1.0 / 60.0
 		h._mover_gente(1.0 / 60.0)
 	h._ritmo = 0.0
+	if h.ponto_perto().get("id", "") != id:
+		print("     perto de \"%s\", em %s; \"%s\" a %.2f" % [h.ponto_perto().get("id", "nada"), h.pos, id, nota])
 	return h.ponto_perto().get("id", "") == id
 
 
@@ -1075,6 +1080,305 @@ func de_longe(h: Historia, id: String) -> void:
 	h.agir()
 	await esperar(4)
 	await aguardar(func(): return jogo.pode_agir() and not h._ocupado)
+
+
+## Dirige a missão de moto da história, do começo à cena do fim.
+func dirigir(h: Historia) -> void:
+	await aguardar(func(): return h.pilotagem != null and h.pilotagem._pronta >= 1.0 and h.pilotagem._painel != null)
+	var p := h.pilotagem
+	p.partir()
+	p.set_process(false)
+	var voltas := 0
+	while p.andando and voltas < 6000:
+		for k in 6:
+			if p.andando:
+				var c := p.piloto_automatico()
+				p.passo(1.0 / 60.0, c[0], c[1], c[2], false)
+		p._posicionar(0.1)
+		voltas += 1
+		await get_tree().process_frame
+		if p._painel != null:
+			break
+	p.set_process(true)
+	ok(p.marco != Vector3.INF and p._painel == null, "moto: alcança o alvo em %.0f s, com %d batida(s), %d envelope(s)" % [p.tempo, p.batidas, p.recolhidas])
+	await aguardar(func(): return h.pilotagem == null)
+
+
+## A moto sozinha: acelera, vira, derrapa, freia, bate, salta e não sai do mapa.
+func pilotagem() -> void:
+	var cena := await abrir_nova("Passeio")
+	var p: Pilotagem = cena.get_child(0)
+	await aguardar(func(): return p._painel != null)
+	p.partir()
+	p.set_process(false)
+	var anda := func(n: int, lado: float, gas: float, freio: float, mao := false):
+		for i in n:
+			p.passo(1.0 / 60.0, lado, gas, freio, mao)
+	p.carros.clear()
+	anda.call(120, 0.0, 1.0, 0.0)
+	ok(p.rapidez() > 17.0 and absf(p.pos.x - 2.9) < 0.1, "moto: em 2 s, %.0f km/h em linha reta" % (p.rapidez() * 3.6))
+	var antes := p.pos
+	p.vel = p.frente() * 20.0
+	p.pos = Vector3(2.9, 0, 20.0)
+	var r0 := p.rumo
+	anda.call(40, 1.0, 0.0, 0.0)
+	var normal := absf(wrapf(p.rumo - r0, -PI, PI))
+	p.rumo = r0
+	p.vel = p.frente() * 20.0
+	p.pos = Vector3(2.9, 0, 20.0)
+	anda.call(40, 1.0, 0.0, 0.0, true)
+	var solta := absf(wrapf(p.rumo - r0, -PI, PI))
+	ok(solta > normal * 1.2 and p._derrapa > 3.0, "moto: com o freio de mão ela vira mais e escorrega (%.2f contra %.2f)" % [solta, normal])
+	anda.call(150, 0.0, 0.0, 1.0)
+	ok(absf(p.rapidez()) < 4.0, "moto: freia")
+	p.pos = Vector3(0, 0, 20.0)
+	p.rumo = PI / 2.0  # de frente para os prédios
+	p.vel = p.frente() * 25.0
+	p._vira = 0.0
+	anda.call(90, 0.0, 1.0, 0.0)
+	ok(p.batidas > 0 and not p.cidade.solido_em(p.pos), "moto: bate no prédio e não atravessa")
+	for r in p.cidade.rampas:
+		p.no_ar = false
+		p.rumo = r["giro"]
+		p.pos = r["onde"] + Vector3(0, 0, 3.0).rotated(Vector3.UP, r["giro"])
+		p.altura = 0.16
+		p.vel = p.frente() * 22.0
+		p._vira = 0.0
+		var alto := 0.0
+		for i in 150:
+			p.passo(1.0 / 60.0, 0.0, 1.0, 0.0, false)
+			alto = maxf(alto, p.altura)
+		ok(alto > 2.6 and p.altura < 0.5, "moto: a rampa joga a %.1f m e ela volta ao chão" % alto)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 4
+	var fora := false
+	for i in 4000:
+		if i % 40 == 0:
+			p._manche = rng.randf_range(-1.0, 1.0)
+		p.passo(1.0 / 60.0, p._manche, 1.0, 0.0, i % 300 < 30)
+		fora = fora or absf(p.pos.x) > Cidade3D.LIMITE + 0.1 or absf(p.pos.z) > Cidade3D.LIMITE + 0.1 or is_nan(p.pos.x)
+	ok(not fora, "moto: um minuto no susto e continua no mapa")
+	for l in Cidade3D.LUGARES:
+		ok(not p.cidade.solido_em(l[2]), "moto: dá para parar em \"%s\"" % l[0])
+	p._manche = 0.0
+	p.pos = Cidade3D.LUGARES[4][2]
+	p.vel = Vector3.ZERO
+	p.set_process(true)
+	ok(p._pode_descer(), "moto: no círculo de luz, dá para descer")
+	p.descer()
+	var h: Historia = await esperar_cena("Historia")
+	ok(h != null and h.fase is Fase5, "moto: descer no museu abre a fase 5")
+	Historia.qual = 1
+
+
+## Resolve a comparação de ondas, errando a primeira de cada rodada.
+func comparar_ondas(h: Historia) -> void:
+	await aguardar(func(): return jogo.pode_agir() and not h._ocupado)
+	ok(caminhar(h, "cabine_3"), "história: chega à cabine 3")
+	h.agir()
+	await aguardar(func(): return h.get_children().any(func(n): return n is Ondas))
+	var o: Ondas = h.get_children().filter(func(n): return n is Ondas)[0]
+	for rodada in 2:
+		o.tocar(0)
+		ok(o.passo == rodada and not o.pronto, "história: onda errada não encaixa")
+		o.tocar(o.certa)
+		await esperar(2)
+	ok(o.pronto, "história: a faixa 1 encaixa na cabine 3")
+	var iguais := 0
+	for c in 2:  # as cabines têm de ser diferentes de verdade
+		for i in Ondas.CURTA:
+			iguais += int(absf(Ondas.barra(c, Ondas.INICIO + i) - Ondas.barra(2, Ondas.INICIO + i)) < 0.08)
+	ok(iguais < 14, "história: dá para distinguir as ondas (%d parecidas)" % iguais)
+	o.sair()
+	await esperar(4)
+	await aguardar(func(): return jogo.pode_agir() and not h._ocupado)
+
+
+func quadro_certo(q: Dictionary, n: int) -> void:
+	ok(q["ligacoes"].keys().all(func(p): return q["volta"].has(p) and q["centros"].has(q["ligacoes"][p][1]) and ResourceLoader.exists("res://assets/historia/%s.png" % p)) and q["caminho"].all(func(c): return c[3].all(func(p): return q["ligacoes"].has(p))), "fase %d: %d provas no quadro" % [n, q["ligacoes"].size()])
+
+
+## A Fase 5 inteira: o museu, as ondas, o acervo, o ônibus e a ligação.
+func historia5() -> void:
+	for leve in 2:
+		Perseguicao3D.escolha_leve = leve
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(Historia.ARQ))
+		Historia.qual = 5
+		var h: Historia = await abrir_nova("Historia")
+		if h == null:
+			return
+		ok(h.fase is Fase5 and h.rua is Museu3D, "fase 5: abre na praça do museu")
+		ok(Fase5.PAPEIS.values().all(func(p): return p["certa"] < p["linhas"].size() and p["nota"].size() == 2), "fase 5: papéis completos")
+		quadro_certo(Fase5.QUADRO, 5)
+		h.comecar()
+		await aguardar(func(): return jogo.pode_agir())
+		var dicas := {}
+		for e in Fase5.FIM + 1:
+			h.fase.etapa = e
+			dicas[h.fase.dica()] = true
+		h.fase.etapa = Fase5.FAIXA
+		ok(dicas.size() == Fase5.FIM + 1 and h.fase.pistas.size() == 2, "fase 5: cada etapa tem a sua dica")
+		for id in ["cida", "amina", "Olhar a escultura", "Ver o cartaz da exposição", "Olhar a torre no horizonte", "caramelo", "malhado", "p_onibus", "wellington", "faixa"]:
+			await investigar(h, id)
+		ok(h.fase.etapa == Fase5.MUSEU and h.lugar == "rua", "fase 5: a ficha leva ao museu")
+		await investigar(h, "p_olho")
+		ok(h.lugar == "olho" and h.fase.viu_salao, "fase 5: sobe a rampa e entra")
+		for id in ["rodgers", "ajudante_a", "ajudante_b", "Olhar o pinhão gigante", "violeta", "cabine_1", "cabine_2", "cabine_3", "p_acervo", "exposicao"]:
+			await investigar(h, id)
+		ok(h.fase.etapa == Fase5.ONDAS and h.fase.conhece_rodgers, "fase 5: o texto diz para que eram as vozes")
+		await comparar_ondas(h)
+		ok(h.fase.etapa == Fase5.LOGIN and h.fase.pistas.has("onda"), "fase 5: ouve a gravação inteira")
+		await investigar(h, "p_acervo")
+		await aguardar(func(): return h.lugar == "acervo" and jogo.pode_agir() and not h._ocupado)
+		ok(h.fase.etapa == Fase5.PROVAS, "fase 5: recusa a senha emprestada e desce")
+		for id in ["Olhar o gravador de rolo", "irene", "termo", "acessos", "pedido", "irene"]:
+			await investigar(h, id)
+		ok(h.fase.etapa == Fase5.EMBARCAR, "fase 5: três papéis e uma pista do rapaz")
+		if leve == 1:
+			h._salvar()
+			h = await abrir_nova("Historia")
+			var cf := ConfigFile.new()
+			cf.load(Historia.ARQ)
+			h.comecar(cf)
+			await esperar(5)
+			ok(h.lugar == "acervo" and h.fase.etapa == Fase5.EMBARCAR and "viuvo" in h.fase.papos, "fase 5: continua de onde parou")
+		await investigar(h, "sai")
+		await investigar(h, "sai")
+		ok(caminhar(h, "p_onibus"), "fase 5: corre até a estação")
+		h.agir()
+		await dirigir(h)
+		await aguardar(func(): return h.lugar == "onibus" and jogo.pode_agir() and not h._ocupado)
+		ok(h.lugar == "onibus" and h.fase.etapa == Fase5.CONVERSA, "fase 5: pega o ônibus das cinco")
+		for id in ["sai", "ademir", "passageira", "davi", "davi", "cracha_torre"]:
+			await investigar(h, id)
+		ok(h.lugar == "onibus" and h.fase.etapa == Fase5.PENSAR, "fase 5: o Davi entrega o crachá")
+		await pensar(h, 99)
+		ok(h.fase.etapa == Fase5.DESCER and h.clareza == 100.0, "fase 5: pensa no banco do ônibus")
+		ok(caminhar(h, "sai"), "fase 5: vai até a porta")
+		h.agir()
+		await aguardar(func(): return h.fase.etapa == Fase5.FIM and is_instance_valid(h._painel))
+		ok(h.fase.pistas.size() == Fase5.TOTAL, "fase 5: %d de %d pistas" % [h.fase.pistas.size(), Fase5.TOTAL])
+		print("     andando: %.0f s" % h.tempo)
+	Historia.qual = 1
+	Perseguicao3D.escolha_leve = -1
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(Historia.ARQ))
+
+
+## A Fase 6 inteira: a estufa, a tenda, a torre, o aviso e a última ficha.
+func historia6() -> void:
+	for leve in 2:
+		Perseguicao3D.escolha_leve = leve
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(Historia.ARQ))
+		Historia.qual = 6
+		var h: Historia = await abrir_nova("Historia")
+		if h == null:
+			return
+		ok(h.fase is Fase6 and h.rua is Jardim3D, "fase 6: abre no jardim")
+		ok(Fase6.PAPEIS.values().all(func(p): return p["certa"] < p["linhas"].size() and p["nota"].size() == 2), "fase 6: papéis completos")
+		quadro_certo(Fase6.QUADRO, 6)
+		ok(Fase6.MENTIRAS.all(func(m): return Fase6.NOMES.has(m[1])) and Fase6.NOMES.keys().all(func(n): return Fase6.ERROS.has(n)), "fase 6: toda mentira tem a sua prova")
+		h.comecar()
+		await aguardar(func(): return jogo.pode_agir())
+		var dicas := {}
+		for e in Fase6.FIM + 1:
+			h.fase.etapa = e
+			dicas[h.fase.dica()] = true
+		h.fase.etapa = Fase6.ACHAR
+		ok(dicas.size() == Fase6.FIM + 1 and h.fase.pistas.size() == 7, "fase 6: cada etapa tem a sua dica")
+		for id in ["p_onibus", "capivara", "caramelo", "Olhar o chafariz", "ajudante_a", "ajudante_b", "Olhar a gralha-azul", "nestor", "orelhao", "Olhar a cerejeira"]:
+			await investigar(h, id)
+		await de_longe(h, "rodgers")
+		ok(h.fase.etapa == Fase6.ACHAR and h.lugar == "rua" and h.fase.conhece_rodgers, "fase 6: a torre e o orelhão esperam a hora")
+		await investigar(h, "p_estufa")
+		await aguardar(func(): return h.fase.etapa == Fase6.ESCALA and jogo.pode_agir() and not h._ocupado)
+		ok(h.lugar == "estufa", "fase 6: a tenda está na estufa")
+		for id in ["p_tenda", "Olhar o laguinho", "Olhar as plantas", "ivone", "lourdes", "escala"]:
+			await investigar(h, id)
+		ok(h.fase.etapa == Fase6.COMPUTADOR and h.lugar == "estufa", "fase 6: os amigos confessam")
+		await investigar(h, "p_tenda")
+		await computador(h)
+		ok(h.fase.etapa == Fase6.FICHA, "fase 6: o computador tem recado")
+		await investigar(h, "ficha")
+		await investigar(h, "pensar")
+		ok(h.fase.etapa == Fase6.PENSAR, "fase 6: sem a foto, não fecha")
+		await investigar(h, "sai")
+		await investigar(h, "lourdes")
+		await investigar(h, "baile")
+		await investigar(h, "p_tenda")
+		await pensar(h, 99)
+		ok(h.fase.etapa == Fase6.SUBIR, "fase 6: cinco casos, um caminho")
+		if leve == 1:
+			h._salvar()
+			h = await abrir_nova("Historia")
+			var cf := ConfigFile.new()
+			cf.load(Historia.ARQ)
+			h.comecar(cf)
+			await esperar(5)
+			ok(h.lugar == "tenda" and h.fase.etapa == Fase6.SUBIR, "fase 6: continua de onde parou")
+		await investigar(h, "sai")
+		await investigar(h, "sai")
+		await investigar(h, "p_onibus")
+		ok(h.lugar == "mirante" and h.fase.etapa == Fase6.TORRE, "fase 6: sobe a torre")
+		for id in ["sai", "Olhar os armários de máquinas", "Olhar a cidade", "violeta", "planos", "servidor"]:
+			await investigar(h, id)
+		ok(h.fase.etapa == Fase6.TORRE and h.lugar == "mirante", "fase 6: viu as provas da torre")
+		ok(caminhar(h, "violeta"), "fase 6: vai falar com a Violeta")
+		h.agir()
+		for m in Fase6.MENTIRAS:
+			for prova in ["disco", m[1]]:
+				await aguardar(func(): return h.get_children().any(func(n): return n is Confronto and not n.is_queued_for_deletion()))
+				var c: Confronto = h.get_children().filter(func(n): return n is Confronto and not n.is_queued_for_deletion())[0]
+				for i in c.cartas.size():
+					if c.cartas[i][1] == prova:
+						c.tocar(i)
+						break
+				await esperar(3)
+		await dirigir(h)
+		await aguardar(func(): return h.fase.etapa == Fase6.DESLIGAR and jogo.pode_agir() and not h._ocupado)
+		ok(h.fase.medidor.is_empty() and h._fixa.is_empty(), "fase 6: recusa a oferta e vence o confronto")
+		await investigar(h, "helena")
+		ok(caminhar(h, "terminal"), "fase 6: chega ao terminal")
+		h.agir()
+		await aguardar(func(): return h.get_children().any(func(n): return n is Programa))
+		var p: Programa = h.get_children().filter(func(n): return n is Programa)[0]
+		for i in p.cartas.size():
+			if p.cartas[i][1] < 0:
+				p.tocar(i)
+		ok(p.feitas == 0, "fase 6: apagar tudo não vale")
+		for k in Fase6.TERMINAL["certas"].size():
+			for i in p.cartas.size():
+				if p.cartas[i][1] == k:
+					p.tocar(i)
+		ok(p.pronto, "fase 6: desligamento seguro")
+		p.sair()
+		await esperar(3)
+		await aguardar(func(): return h.fase.etapa == Fase6.AVISO and jogo.pode_agir() and not h._ocupado)
+		await investigar(h, "sai")
+		await aguardar(func(): return "chegou_ao_piquenique" in h.fase.papos and jogo.pode_agir() and not h._ocupado)
+		await investigar(h, "davi")
+		await investigar(h, "wellington")
+		ok(caminhar(h, "irene"), "fase 6: vai escrever o aviso")
+		h.agir()
+		await aguardar(func(): return h.get_children().any(func(n): return n is Email))
+		var e: Email = h.get_children().filter(func(n): return n is Email)[0]
+		e.mandar()
+		ok(not e.enviado, "fase 6: aviso vazio não vai")
+		for i in Fase6.CARTA["anexos"].size():
+			e._marcar(Fase6.CARTA["anexos"][i][1], i)
+		e.mandar()
+		await aguardar(func(): return h.fase.etapa == Fase6.LIGAR and jogo.pode_agir() and not h._ocupado)
+		await investigar(h, "orelhao")
+		ok(h.fase.etapa == Fase6.LUZ, "fase 6: a última ficha")
+		await investigar(h, "p_estufa")
+		await investigar(h, "p_tenda")
+		ok(caminhar(h, "computador"), "fase 6: volta à luz da tenda")
+		h.agir()
+		await aguardar(func(): return h.fase.etapa == Fase6.FIM and is_instance_valid(h._painel))
+		ok(h.fase.pistas.size() == Fase6.TOTAL, "fase 6: %d de %d pistas" % [h.fase.pistas.size(), Fase6.TOTAL])
+		print("     andando: %.0f s" % h.tempo)
+	Historia.qual = 1
+	Perseguicao3D.escolha_leve = -1
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(Historia.ARQ))
 
 
 ## A Fase 4 inteira: a palavra, o leilão, os bastidores, a tenda e o confronto.
