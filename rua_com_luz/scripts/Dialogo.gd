@@ -36,9 +36,15 @@ const PERSONAGENS := {
 	"Priscila": {"cor": Color(0.55, 0.92, 0.75), "imagem": "historia/rosto/priscila"},
 	"Seu Gilberto": {"cor": Color(0.82, 0.80, 0.92), "imagem": "historia/rosto/gilberto"},
 	"Seu Anselmo": {"cor": Color(0.85, 0.75, 0.55), "imagem": "historia/rosto/anselmo"},
+	"Norberto": {"cor": Color(0.80, 0.84, 1.0), "imagem": "historia/rosto/norberto"},
+	"Dr. Couto": {"cor": Color(0.70, 0.78, 0.95), "imagem": "historia/rosto/couto"},
+	"Motorista": {"cor": Color(0.90, 0.88, 0.80), "imagem": "historia/rosto/porteiro"},
+	"Violeta": {"cor": Color(0.80, 0.55, 1.0), "imagem": "historia/rosto/violeta"},
+	"Voz igual à sua": {"cor": Color(1.0, 0.38, 0.85), "pasta": "detetive"},
+	"Teclado": {"cor": Color(0.5, 1.0, 0.9), "pasta": ""},
 	"Louro": {"cor": Color(0.55, 1.0, 0.45), "pasta": ""},
 	"Camila 01": {"cor": Color(0.55, 0.95, 1.0), "pasta": ""},
-	"Delegada Helena": {"cor": Color(0.70, 0.80, 1.0), "pasta": ""},
+	"Delegada Helena": {"cor": Color(0.70, 0.80, 1.0), "imagem": "historia/rosto/helena"},
 	"Rádio": {"cor": Color(1.0, 0.80, 0.45), "pasta": ""},
 }
 const VELOCIDADE := 55.0

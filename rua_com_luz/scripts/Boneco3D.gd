@@ -9,7 +9,7 @@ extends Node3D
 signal pisou
 
 const PASTA := "res://assets/gente/"
-const MULHERES := ["lourdes", "celia", "pedestre_a", "zaira", "ivone", "carla", "pedestre_d", "cida", "ajudante_b", "suelen", "neide", "priscila"]
+const MULHERES := ["lourdes", "celia", "pedestre_a", "zaira", "ivone", "carla", "pedestre_d", "cida", "ajudante_b", "suelen", "neide", "priscila", "helena", "violeta"]
 ## [luz geral, luz de cima, direção de onde ela vem]
 const AMBIENTES := {
 	"rua": [Color(0.36, 0.38, 0.56), Color(0.42, 0.46, 0.66), Vector3(0.3, 0.9, 0.35)],
@@ -18,6 +18,9 @@ const AMBIENTES := {
 	"pensao": [Color(0.60, 0.58, 0.56), Color(0.38, 0.36, 0.33), Vector3(-0.3, 0.75, 0.6)],
 	"escritorio": [Color(0.62, 0.66, 0.66), Color(0.38, 0.40, 0.40), Vector3(0.1, 0.9, 0.5)],
 	"rua_velha": [Color(0.64, 0.55, 0.52), Color(0.60, 0.46, 0.32), Vector3(-0.55, 0.55, 0.5)],
+	"parque": [Color(0.44, 0.45, 0.60), Color(0.46, 0.44, 0.50), Vector3(0.25, 0.85, 0.4)],
+	"salao": [Color(0.60, 0.54, 0.50), Color(0.50, 0.42, 0.32), Vector3(0.1, 0.9, 0.5)],
+	"bastidor": [Color(0.52, 0.48, 0.52), Color(0.44, 0.38, 0.32), Vector3(0.1, 0.8, 0.6)],
 	"saguao": [Color(0.50, 0.50, 0.46), Color(0.36, 0.35, 0.29), Vector3(0.1, 0.9, 0.5)],
 	"central": [Color(0.60, 0.63, 0.60), Color(0.40, 0.42, 0.38), Vector3(0.1, 0.9, 0.5)],
 	"gabinete": [Color(0.46, 0.40, 0.38), Color(0.40, 0.31, 0.22), Vector3(-0.35, 0.75, 0.6)],
@@ -33,6 +36,7 @@ static var _sombreador: Shader
 var sentado := false
 var pensando := false             # sentado, mão no queixo e olhos fechados
 var falando := false
+var danca := ""                   # "conduz" ou "segue": braços de quem dança junto
 var rotina: Array = []            # sentado na mesa: animações que se alternam
 var _troca := 0.0
 var rumo := 0.0
@@ -171,6 +175,8 @@ func _expressao() -> void:
 		mm = {"EyeBlinkTop": -4.2, "EyeBlinkBottom": 1.2, "InnerEyebrow": -4.0, "OuterEyebrow": 0.5, "MouthCorner": -2.0}
 	elif _quem == "lourdes":
 		mm = {"EyeBlinkTop": -3.4, "EyeBlinkBottom": 1.0, "InnerEyebrow": 2.2, "OuterEyebrow": -1.6, "MouthCorner": -1.2}
+	elif _quem == "norberto":  # o sorriso do cartaz
+		mm = {"EyeBlinkTop": -3.0, "EyeBlinkBottom": 1.4, "MouthCorner": 3.2}
 	for parte in mm:
 		for l in ["R", "L"]:
 			var o := _esq.find_bone("Bip01 " + l + parte)
@@ -500,7 +506,24 @@ func _girar_no_mundo(osso: int, r: Basis) -> void:
 	_esq.set_bone_pose_rotation(osso, (pai.inverse() * r * atual).get_rotation_quaternion())
 
 
+## Braços de baile, no espaço do esqueleto (frente +Z, esquerda +X): [braço, antebraço].
+const BRACOS := {
+	"conduz": {"L": [Vector3(0.80, -0.50, 0.34), Vector3(0.30, 0.62, 0.72)], "R": [Vector3(-0.50, -0.66, 0.56), Vector3(0.52, 0.02, 0.85)]},
+	"segue": {"R": [Vector3(-0.80, -0.50, 0.34), Vector3(-0.30, 0.62, 0.72)], "L": [Vector3(0.46, -0.34, 0.82), Vector3(-0.05, 0.36, 0.93)]},
+}
+
+
+func _por_bracos() -> void:
+	for lado in BRACOS[danca]:
+		var ossos := ["UpperArm", "Forearm", "Hand"].map(func(o): return _esq.find_bone("Bip01 %s %s" % [lado, o]))
+		for i in 2:
+			var de := (_esq.get_bone_global_pose(ossos[i + 1]).origin - _esq.get_bone_global_pose(ossos[i]).origin).normalized()
+			_girar_no_mundo(ossos[i], Basis(Quaternion(de, (BRACOS[danca][lado][i] as Vector3).normalized())))
+
+
 func _por_cima(dt: float) -> void:
+	if danca != "":
+		_por_bracos()
 	# cabeça: um pouco no pescoço, o resto na cabeça
 	var quer := Vector2.ZERO
 	var cab := _esq.find_bone("Bip01 Head")

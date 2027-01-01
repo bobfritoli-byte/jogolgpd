@@ -41,7 +41,10 @@ var _linhas: Array = INICIO
 var _t := 0.0
 
 
-func abrir() -> void:
+## recado: outras linhas no lugar da tela de sempre.
+func abrir(recado: Array = []) -> void:
+	if not recado.is_empty():
+		_linhas = recado
 	layer = 15
 	Jogo.bloquear()
 	add_child(Desenho.new(_desenhar, 0.0, true))

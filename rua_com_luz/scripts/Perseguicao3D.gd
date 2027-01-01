@@ -21,7 +21,7 @@ const ARQ := "user://perseguicao3d.cfg"
 
 ## Para o boletim saber a qual versão voltar em "Perseguir de novo".
 static var veio_daqui := false
-## Modo leve: -1 decide sozinho (ligado em tela de toque), 0 não, 1 sim.
+## Modo leve: -1 decide sozinho (ligado em tela de toque e no navegador), 0 não, 1 sim.
 static var escolha_leve := -1
 
 signal terminou
@@ -81,13 +81,18 @@ var _acelerando := 0.0
 var _v_inclina := 0.0
 
 
+## No navegador a rua completa pode aparecer vazia em algumas placas de vídeo.
+static func leve_sozinho() -> bool:
+	return DisplayServer.is_touchscreen_available() or OS.has_feature("web")
+
+
 func _ready() -> void:
 	veio_daqui = true
 	Jogo.ambiente(-9.0)
 	Jogo.reiniciar()
 	placa = Perseguicao.sortear_placa()
 	_toque = DisplayServer.is_touchscreen_available()
-	_leve = _toque if escolha_leve < 0 else escolha_leve == 1
+	_leve = leve_sozinho() if escolha_leve < 0 else escolha_leve == 1
 	_montar()
 	_sons()
 	_posicionar(0.016)

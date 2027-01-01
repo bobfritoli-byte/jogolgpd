@@ -316,9 +316,9 @@ func _ligeirinho(no: Node3D) -> void:
 
 
 ## Terreno vazio com a tenda da Zaíra, fechada faz tempo.
-func _tenda_de_fora(no: Node3D) -> void:
+func _tenda_de_fora(no: Node3D, onde := Vector3(-10.0, 0.16, -150.8)) -> void:
 	var t := Node3D.new()
-	t.position = Vector3(-10.0, 0.16, -150.8)
+	t.position = onde
 	no.add_child(t)
 	caixa(t, Vector3(7.0, 0.1, 6.4), Vector3(-0.4, -0.04, 0), cor(Color(0.2, 0.17, 0.15)))
 	caixa(t, Vector3(0.2, 3.4, 6.6), Vector3(-3.6, 1.7, 0), cor(Color(0.26, 0.2, 0.18)))
@@ -344,9 +344,9 @@ func _tenda_de_fora(no: Node3D) -> void:
 	placa(t, Vector2(3.2, 2.2), Vector3(3.6, 0.02, 0), halo(Color(0.45, 0.6, 1.0, 0.2)), Vector3(-PI / 2.0, 0, 0))
 	for c in [[Vector3(2.5, 0.22, 2.0), 0.44, 0.3], [Vector3(2.7, 0.16, 2.5), 0.32, 0.9], [Vector3(2.4, 0.2, -2.1), 0.4, 0.5]]:
 		caixa(t, Vector3(c[1], c[1], c[1]), c[0], cor(Color(0.42, 0.31, 0.2)), Vector3(0, c[2], 0))
-	portas["tenda"] = Vector3(-7.15, 0, -150.8)
+	portas["tenda"] = Vector3(onde.x + 2.85, 0, onde.z)
 	var p := Node3D.new()  # letreiro com mau contato: fora da fusão
-	p.position = Vector3(-7.05, 2.92, -150.8)
+	p.position = onde + Vector3(2.95, 2.76, 0)
 	p.rotation = Vector3(0, PI / 2.0 - 0.62, 0.07)  # torto, virado para quem vem pela calçada
 	add_child(p)
 	caixa(p, Vector3(2.5, 0.62, 0.1), Vector3.ZERO, cor(Color(0.05, 0.03, 0.08), 1.0))
@@ -354,7 +354,7 @@ func _tenda_de_fora(no: Node3D) -> void:
 	letra_fraca = letreiro("TARÔ", 0.0062, Vector3(0.78, -0.02, 0.08), Color(0.5, 0.95, 1.0))
 	p.add_child(letra_fraca)
 	brilho_fraco = placa(p, Vector2(4.4, 2.4), Vector3(0, 0, 0.14), halo(Color(0.9, 0.35, 0.95, 0.3)))
-	fontes.append([Vector3(-6.4, 2.3, -150.8), Color(0.85, 0.45, 1.0) * 0.8])
+	fontes.append([onde + Vector3(3.6, 2.14, 0), Color(0.85, 0.45, 1.0) * 0.8])
 
 
 ## A tenda por dentro: pano, poeira e um computador que ninguém desligou.
@@ -519,6 +519,10 @@ func tenda(lista: Array) -> Node3D:
 
 ## Liga e falha: chamado a cada quadro com o tempo em segundos.
 func piscar(t: float, dentro: bool) -> void:
+	piscar_tenda(t, dentro)
+
+
+func piscar_tenda(t: float, dentro: bool) -> void:
 	var mau := sin(t * 23.0) * sin(t * 7.1) + sin(t * 3.3) * 0.6
 	if not dentro and letra_fraca:
 		letra_fraca.visible = mau > -0.25

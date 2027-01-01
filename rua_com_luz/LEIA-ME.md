@@ -97,3 +97,17 @@ O detetive arruma emprego de programador COBOL na "NA Conecta", uma central de g
 - `tools/preparar_fase3.py`: refaz os objetos desta fase em `assets/historia/`.
 - Testar só esta fase: `SO=historia3 godot --headless --path . res://tests/teste.tscn`
 - Falta testar: desempenho em celular de verdade e ritmo das conversas com jogadores.
+
+## Modo História: Fase 4 ("A festa de sábado")
+
+O disco com as vozes roubadas na Fase 3 vai a leilão num baile beneficente, num teatro de arame no meio do lago. As provas da Fase 3 (o livro de visitas da Suélen, os discos e o "sim" colado) já vêm no caderno e servem no confronto final. O barulho do baile gasta a clareza, e só a tenda da Zaíra devolve: ali o detetive liga as provas antes de subir ao palco. Abre no fim da Fase 3 ou na tela inicial do Modo História.
+
+- `scripts/Fase4.gd`: enredo, papéis, falas, quadro de provas, as quatro mentiras e "O que é real", com as fontes. Para mudar textos, é só aqui.
+- `scripts/Parque3D.gd`: o parque à noite, a tenda, a passarela, o teatro, os pedalinhos, o salão e os bastidores. Desenhos próprios, inspirados em Curitiba.
+- `scripts/Confronto.gd`: a disputa de mentira contra prova. Serve para qualquer fase.
+- `scripts/Boneco3D.gd`: `danca = "conduz"` ou `"segue"` põe os braços de quem dança junto.
+- `assets/gente/`: cinco pessoas novas, também da Microsoft Rocketbox (MIT).
+- `tools/preparar_fase4.py`: refaz os objetos desta fase em `assets/historia/`.
+- No navegador, o modo leve agora começa ligado também no computador: a rua completa da Fase 1 apareceu vazia num navegador de teste.
+- Testar só esta fase: `SO=historia4 godot --headless --path . res://tests/teste.tscn`
+- Falta testar: desempenho em celular de verdade e ritmo das conversas com jogadores.

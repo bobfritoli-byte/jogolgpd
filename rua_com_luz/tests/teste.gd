@@ -82,7 +82,7 @@ func _rodar() -> void:
 	reparent(get_tree().root)
 	jogo = get_tree().root.get_node("Jogo")
 	if OS.get_environment("SO").begins_with("historia"):  # só o Modo História, uma fase ou as duas
-		for n in [["1", historia], ["2", historia2], ["3", historia3]]:
+		for n in [["1", historia], ["2", historia2], ["3", historia3], ["4", historia4]]:
 			if OS.get_environment("SO") in ["historia", "historia" + n[0]]:
 				await n[1].call()
 		print("RESULTADO: %d falha(s)" % falhas)
@@ -238,6 +238,7 @@ func _rodar() -> void:
 	await historia()
 	await historia2()
 	await historia3()
+	await historia4()
 	print("RESULTADO: %d falha(s)" % falhas)
 	get_tree().quit(1 if falhas > 0 else 0)
 
@@ -1059,6 +1060,115 @@ func historia3() -> void:
 		h.agir()
 		await aguardar(func(): return h.fase.etapa == Fase3.FIM and is_instance_valid(h._painel))
 		ok(h.fase.pistas.size() == Fase3.TOTAL, "fase 3: %d de %d pistas" % [h.fase.pistas.size(), Fase3.TOTAL])
+		print("     andando: %.0f s" % h.tempo)
+	Historia.qual = 1
+	Perseguicao3D.escolha_leve = -1
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(Historia.ARQ))
+
+
+## Conversa com quem está longe do alcance, como o pessoal do pedalinho.
+func de_longe(h: Historia, id: String) -> void:
+	await aguardar(func(): return jogo.pode_agir() and not h._ocupado)
+	var p: Dictionary = h.pontos.filter(func(q): return q["id"] == id)[0]
+	h.pos = p["ao_lado"]
+	ok(h._desviar(h.pos).distance_to(h.pos) < 0.05 and h.ponto_perto().get("id", "") == id, "história: alcança \"%s\" de longe" % id)
+	h.agir()
+	await esperar(4)
+	await aguardar(func(): return jogo.pode_agir() and not h._ocupado)
+
+
+## A Fase 4 inteira: a palavra, o leilão, os bastidores, a tenda e o confronto.
+func historia4() -> void:
+	for leve in 2:
+		Perseguicao3D.escolha_leve = leve
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(Historia.ARQ))
+		Historia.qual = 4
+		var h: Historia = await abrir_nova("Historia")
+		if h == null:
+			return
+		ok(h.fase is Fase4 and h.rua is Parque3D, "fase 4: abre no parque")
+		ok(Fase4.PAPEIS.values().all(func(p): return p["certa"] < p["linhas"].size() and p["nota"].size() == 2), "fase 4: papéis completos")
+		var q: Dictionary = Fase4.QUADRO
+		ok(q["ligacoes"].size() == Fase4.TOTAL and q["ligacoes"].keys().all(func(p): return q["volta"].has(p) and q["centros"].has(q["ligacoes"][p][1]) and ResourceLoader.exists("res://assets/historia/%s.png" % p)), "fase 4: %d provas no quadro" % q["ligacoes"].size())
+		ok(Fase4.MENTIRAS.all(func(m): return Fase4.NOMES.has(m[1])) and Fase4.NOMES.keys().all(func(n): return Fase4.ERROS.has(n)), "fase 4: toda mentira tem a sua prova")
+		h.comecar()
+		await aguardar(func(): return jogo.pode_agir())
+		ok(h.fase.pistas == ["gravacao", "visitas", "vozes"] and jogo.caderno.size() == 3, "fase 4: começa com três provas da fase 3")
+		var dicas := {}
+		for e in Fase4.FIM + 1:
+			h.fase.etapa = e
+			dicas[h.fase.dica()] = true
+		h.fase.etapa = Fase4.CONVITE
+		ok(dicas.size() == Fase4.FIM + 1, "fase 4: cada etapa tem a sua dica")
+		for id in ["cida", "motorista", "caramelo", "capivara", "vigia", "Olhar o cartaz da festa", "Olhar o ipê", "lourdes", "convite", "lourdes"]:
+			await investigar(h, id)
+		ok(h.fase.etapa == Fase4.PORTARIA and h.fase.pistas.has("palavra"), "fase 4: a palavra está combinada")
+		await investigar(h, "suelen")
+		await investigar(h, "cadastro")
+		ok(h.fase.etapa == Fase4.SALAO, "fase 4: entra só com o nome")
+		await de_longe(h, "rodgers")
+		await de_longe(h, "ajudante_a")
+		ok(h.fase.conhece_rodgers and h.fase.falou_ajudantes, "fase 4: o Rodgers dá dica do pedalinho")
+		await investigar(h, "p_teatro")
+		ok(h.lugar == "salao", "fase 4: entra no teatro")
+		for id in ["anselmo", "louro", "neide", "nestor", "gilberto", "violeta", "priscila", "norberto", "p_vip"]:
+			await investigar(h, id)
+		ok(h.lugar == "salao" and not h.fase.sabe_senha, "fase 4: sem a senha, a porta não abre")
+		await investigar(h, "couto")
+		await investigar(h, "catalogo")
+		ok(h.fase.etapa == Fase4.SENHA and h.fase.pistas.has("cartao"), "fase 4: o Lote 3 é o disco")
+		h.clareza = 36.0
+		for i in 400:
+			h.fase.mover_dentro(0.02, h._dentro)
+		ok(h.clareza < 35.0 and h._ideia_falta > 0.0, "fase 4: o barulho gasta a clareza e ele avisa")
+		if leve == 1:
+			h._salvar()
+			h = await abrir_nova("Historia")
+			var cf := ConfigFile.new()
+			cf.load(Historia.ARQ)
+			h.comecar(cf)
+			await esperar(5)
+			ok(h.lugar == "salao" and h.fase.etapa == Fase4.SENHA and "couto" in h.fase.papos, "fase 4: continua de onde parou")
+		await investigar(h, "louro")
+		await investigar(h, "p_vip")
+		ok(h.lugar == "bastidor" and h.fase.etapa == Fase4.BASTIDOR, "fase 4: abre os bastidores")
+		for id in ["wellington", "Olhar as fantasias", "contrato", "disco", "teste"]:
+			await investigar(h, id)
+		ok(h.fase.etapa == Fase4.TENDA and h.clareza < 20.0, "fase 4: a microfonia zera a cabeça")
+		await investigar(h, "sai")
+		await investigar(h, "lourdes")
+		await investigar(h, "sai")
+		await investigar(h, "p_tenda")
+		ok(h.lugar == "tenda" and h.fase.tenda_vista, "fase 4: acha a tenda no parque")
+		await computador(h)
+		await pensar(h, 99)
+		ok(h.fase.etapa == Fase4.PLANO and h.clareza == 100.0 and h.grafo.size() == Fase4.TOTAL, "fase 4: recarrega e liga %d provas" % h.grafo.size())
+		await investigar(h, "sai")
+		await investigar(h, "p_teatro")
+		h.fase.mover_dentro(5.0, h._dentro)
+		ok(h.clareza == 100.0, "fase 4: depois da tenda, o barulho não pega mais")
+		await investigar(h, "helena")
+		ok(h.fase.etapa == Fase4.PALCO, "fase 4: plano combinado com a delegada")
+		ok(caminhar(h, "priscila"), "fase 4: vai ao palco")
+		h.agir()
+		for m in Fase4.MENTIRAS:
+			for prova in ["convite", m[1]]:  # erra uma vez, depois acerta
+				await aguardar(func(): return h.get_children().any(func(n): return n is Confronto and not n.is_queued_for_deletion()))
+				var c: Confronto = h.get_children().filter(func(n): return n is Confronto and not n.is_queued_for_deletion())[0]
+				for i in c.cartas.size():
+					if c.cartas[i][1] == prova:
+						c.tocar(i)
+						break
+				await esperar(3)
+		await aguardar(func(): return h.fase.etapa == Fase4.FUGA and jogo.pode_agir() and not h._ocupado)
+		ok(h.fase.medidor.is_empty() and h._fixa.is_empty() and h.clareza < 100.0, "fase 4: quatro mentiras, quatro provas")
+		await investigar(h, "sai")
+		await aguardar(func(): return h.fase.etapa == Fase4.DANCA and jogo.pode_agir() and not h._ocupado)
+		ok(not h.rua.fuga.visible and h._fixa.is_empty(), "fase 4: o cisne não vai longe")
+		ok(caminhar(h, "lourdes"), "fase 4: volta à Dona Lourdes")
+		h.agir()
+		await aguardar(func(): return h.fase.etapa == Fase4.FIM and is_instance_valid(h._painel))
+		ok(h.fase.pistas.size() == Fase4.TOTAL, "fase 4: %d de %d pistas" % [h.fase.pistas.size(), Fase4.TOTAL])
 		print("     andando: %.0f s" % h.tempo)
 	Historia.qual = 1
 	Perseguicao3D.escolha_leve = -1

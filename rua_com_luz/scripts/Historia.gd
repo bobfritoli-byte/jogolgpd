@@ -82,8 +82,8 @@ func _ready() -> void:
 	Jogo.ambiente(-16.0)
 	Jogo.trilha("ultima_ficha")
 	_toque = DisplayServer.is_touchscreen_available()
-	_leve = _toque if Perseguicao3D.escolha_leve < 0 else Perseguicao3D.escolha_leve == 1
-	fase = [Fase1, Fase2, Fase3][qual - 1].new()
+	_leve = Perseguicao3D.leve_sozinho() if Perseguicao3D.escolha_leve < 0 else Perseguicao3D.escolha_leve == 1
+	fase = [Fase1, Fase2, Fase3, Fase4][qual - 1].new()
 	fase.h = self
 	_montar()
 	hud.visible = false
@@ -351,7 +351,7 @@ func _convidar() -> void:
 	if _toque:
 		teclas = "Deite o celular. Polegar esquerdo: um pouco anda, até o fim corre. Arraste do lado direito para olhar em volta e toque em INVESTIGAR."
 	var botoes := [["Continuar", comecar.bind(guardado)], ["Começar do início", comecar]] if tem else [["Começar", comecar]]
-	for n in range(1, 4):
+	for n in range(1, 5):
 		if n != fase.numero:
 			botoes.append(["Ir para a Fase %d" % n, trocar_fase.bind(n)])
 	botoes += [["Modo leve: %s" % ("ligado" if _leve else "desligado"), func():

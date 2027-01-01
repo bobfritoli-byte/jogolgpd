@@ -321,6 +321,41 @@ def tex_suelen(p, a):
     return a
 
 
+def tex_norberto(p, a):
+    """O homem do cartaz: cabelo grisalho impecável, pele de quem viaja no inverno e gravata vinho."""
+    h, s, v = hsv(a)
+    x, y = grade(a)
+    n = a.shape[0]
+    if p == "opacity":
+        a[..., :3] = np.clip(a[..., :3].mean(-1, keepdims=True) * 2.2 + 0.40, 0, 1) * np.array([0.97, 0.98, 1.0])
+        return a
+    if p == "head":
+        cabelo = macio((v < 0.40) & (y < 0.45) & ~((y > 0.24) & (x > 0.36) & (x < 0.64) & (y > 0.27)), 1.5)
+        cz = np.clip(a[..., :3].mean(-1, keepdims=True) * 2.6 + 0.30, 0, 1) * np.array([0.97, 0.98, 1.0])
+        # as rugas vêm do relevo fino da pele de um senhor, que usa o mesmo desenho de rosto
+        f = glob.glob(str(RB / "Avatars/Adults/Male_Adult_03/Textures/m004_head_color.tga"))[0]
+        velho = np.asarray(Image.open(f).convert("L").resize((n, n), Image.LANCZOS)) / 255.0
+        olho = np.minimum(((x - 0.432) / 0.036) ** 2 + ((y - 0.28) / 0.02) ** 2, ((x - 0.568) / 0.036) ** 2 + ((y - 0.28) / 0.02) ** 2) < 1
+        onde = macio((((x - 0.5) / 0.17) ** 2 + ((y - 0.32) / 0.17) ** 2 < 1) & ~olho, 5)
+        a[..., :3] = np.clip(a[..., :3] + ((velho - macio(velho, n / 60)) * 1.3 * onde)[..., None], 0, 1)
+        a[..., :3] = a[..., :3] * (1 - cabelo[..., None]) + cz * cabelo[..., None]
+        return a
+    if p == "body":
+        gravata = (s > 0.10) & (v > 0.3) & (x > 0.36) & (x < 0.64) & (y > 0.82)
+        tinta(a, macio(gravata, 0.6), (0.62, 0.10, 0.20), 1.1, 0.1)
+    return a
+
+
+def tex_violeta(p, a):
+    """Convidada do leilão: o vestido fica violeta."""
+    h, s, v = hsv(a)
+    x, y = grade(a)
+    if p == "body":
+        pano = ~((h < 40) & (s > 0.30) & (v > 0.40))
+        tinta(a, macio(pano, 0.6), (0.50, 0.22, 0.70), 1.5, 0.08)
+    return a
+
+
 GENTE = {
     "rodgers": {"corpo": "Male_Adult_11", "tex": tex_rodgers, "rodgers": True},
     "zaira": {"corpo": "Female_Adult_11", "tex": tex_zaira},
@@ -355,6 +390,12 @@ GENTE = {
     "priscila": {"corpo": "Female_Adult_17", "leve": True},
     "gilberto": {"corpo": "Male_Adult_13", "leve": True},
     "anselmo": {"corpo": "Male_Adult_05", "leve": True},
+    # fase 4
+    "norberto": {"corpo": "Business_Male_03", "tex": tex_norberto},
+    "couto": {"corpo": "Business_Male_02", "leve": True},
+    "porteiro": {"corpo": "Business_Male_06", "leve": True},
+    "helena": {"corpo": "Business_Female_01", "leve": True},
+    "violeta": {"corpo": "Female_Party_02", "tex": tex_violeta, "leve": True},
 }
 ## nome: (arquivo da base, quadros, fps, ciclo?, arquivo do tronco para cima ou None)
 ANIMA = {

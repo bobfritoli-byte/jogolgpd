@@ -1272,6 +1272,7 @@ func _radio() -> void:
 func encerrar() -> void:
 	h.fechar_janela()
 	Jogo.som("blip")
-	h.janela("FIM DA FASE 3", "Pistas encontradas: %d de %d\n%s\n\nPontas soltas: quem levou o disco VOZES 3? Quem é o comprador de gravata? E por que a Fundação é dona do prédio?\n\nFase 4: a festa da Fundação, no sábado. Em construção." % [pistas.size(), TOTAL, "Você achou tudo. A Suélen registrou no livro." if pistas.size() == TOTAL else "Ainda ficou coisa para achar na central."], [
+	h.janela("FIM DA FASE 3", "Pistas encontradas: %d de %d\n%s\n\nPontas soltas: quem levou o disco VOZES 3? Quem é o comprador de gravata? E por que a Fundação é dona do prédio?\n\nAs respostas estão na Fase 4: a festa de sábado." % [pistas.size(), TOTAL, "Você achou tudo. A Suélen registrou no livro." if pistas.size() == TOTAL else "Ainda ficou coisa para achar na central."], [
+		["Ir à festa: Fase 4", func(): h.trocar_fase(4)],
 		["Voltar ao início", func(): Jogo.ir("res://cenas/Titulo.tscn")],
 		["Jogar de novo", func(): h.trocar_fase(3)], ["Rever a Fase 2", func(): h.trocar_fase(2)]])
