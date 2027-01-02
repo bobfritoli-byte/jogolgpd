@@ -5,3 +5,8 @@ deploy/nginx.conf text eol=lf
 *.png binary
 *.wasm binary
 *.pck binary
+*.glb binary
+*.mp3 binary
+*.ogg binary
+*.jpg binary
+*.gz binary

@@ -4,3 +4,6 @@
 .claude/
 *.db
 *.db-journal
+__pycache__/
+*.pyc
+/build/pagina/

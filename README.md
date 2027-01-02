@@ -1,8 +1,43 @@
 # Detetive LGPD
 
-Jogo educativo em pixel art (Godot 4.3) sobre vazamento de dados, golpes digitais e LGPD.
-Quem abre o link faz um **autocadastro** (nome, de onde é, e-mail, aceite do aviso de
-privacidade) e escolhe o caso. As notas vão para um painel de administração.
+Jogo educativo feito em Godot 4.3 sobre vazamento de dados, golpes digitais e LGPD.
+Um detetive velho de Curitiba, uma tenda vazia e uma quadrilha que vende dados e vozes.
+
+![Cenas das Fases 5 e 6 e da moto](docs/imagens/fases5e6.jpg)
+
+## Os três modos
+
+- **Modo História:** seis fases em 3D, da ligação que enganou a Dona Lourdes até a última ficha.
+  Tem investigação, conversa, confronto com provas e perseguição de moto. Detalhes em
+  [docs/MODO_HISTORIA.md](docs/MODO_HISTORIA.md).
+- **Academia:** os casos 2 a 11 em pixel art, com nota, ranking e painel. Serve para treinamento.
+- **Passeio de moto:** a cidade aberta, com rampas. Descer num círculo de luz abre aquela fase.
+
+## Abrir no computador
+
+1. Baixe o [Godot 4.3](https://godotengine.org/download/archive/4.3-stable/) (versão padrão, sem .NET).
+2. Baixe o projeto: `git clone -b jogo-completo https://github.com/bobfritoli-byte/jogolgpd.git`
+   ou, no GitHub, escolha o ramo `jogo-completo` e use **Code > Download ZIP**.
+3. No Godot, clique em **Importar**, escolha o arquivo `project.godot` e aguarde a primeira leitura.
+4. Aperte **F5** para jogar.
+
+| | A pé | Na moto |
+|---|---|---|
+| WASD ou setas | Andar | W acelera, S freia e dá ré, A e D viram |
+| Shift | Correr | Empinar |
+| Espaço | Investigar | Derrapar |
+| E | Investigar | Descer, parado no círculo de luz |
+| Mouse | Arrastar para olhar | Arrastar para olhar |
+| Tab / M | Caderno / música | Música (M) |
+
+No celular, os botões aparecem na tela.
+
+## Academia: os casos
+
+Quem joga pode se cadastrar (nome, de onde é, e-mail, aceite do aviso de privacidade), e as
+notas vão para um painel de administração. O cadastro é **opcional**. Para exigir, como num
+treinamento de empresa, mude para `cadastro_obrigatorio=true` na seção `[detetive]` do
+`project.godot` e exporte de novo.
 
 - **Caso 2 · O Comunicado Suspeito:** SMS falso depois de um vazamento.
 - **Caso 3 · A Ligação do Suporte:** falso suporte de TI por telefone, acesso remoto,
@@ -30,15 +65,12 @@ com nota e um caderno de revisão.
 Feito para treinamento de colaboradores da área da saúde e para o público em geral
 (dados de saúde são dados sensíveis pela LGPD).
 
-## Jogar
+## Publicar
 - **Online:** publique `build/web` (veja [deploy/DEPLOY_OCI.md](deploy/DEPLOY_OCI.md) ou, para o Claude Code fazer por você, [deploy/GUIA_CLAUDE_OCI.md](deploy/GUIA_CLAUDE_OCI.md)).
-- **Música:** coloque `assets/musica/fundo.ogg` ou `fundo.mp3` e exporte de novo; sem arquivo, toca a trilha sintetizada.
-- **No computador:** `python deploy/servidor_local.py` e abra http://localhost:8060
-  (jogo + API; painel em http://localhost:8060/admin, usuário e senha `admin`).
-- **No editor:** abra a pasta no Godot 4.3 e aperte F5.
-
-Controles: A/D ou setas para andar, E/Espaço/clique para investigar, Tab para o caderno.
-No celular aparecem botões na tela.
+- **Num servidor pequeno:** serve. Ele só entrega arquivos; quem desenha o jogo é o aparelho de
+  quem joga. O instalador já deixa o motor comprimido.
+- **Para testar com cadastro e painel:** `python deploy/servidor_local.py` e abra
+  http://localhost:8060 (painel em http://localhost:8060/admin, usuário e senha `admin`).
 
 ## O que o jogo ensina
 | Etapa | Lição | Fonte |
@@ -62,11 +94,13 @@ No celular aparecem botões na tela.
 | Plano da Juliana | Conter, trocar senhas, registrar, avaliar risco, comunicar ANPD e titulares (art. 48; Res. CD/ANPD 15/2024: 3 dias úteis), orientar a equipe |
 
 ## Estrutura
-- `cenas/` cenas do Godot (Cadastro, Título, Casos, Ranking, Rua, Clínica, Investigação, Relatório...)
+- `cenas/` cenas do Godot
 - `casos/` casos 4 a 11, um arquivo de dados por caso, rodados por `scripts/Investigacao.gd`
 - `scripts/` toda a lógica (GDScript); `Jogo.gd` é o autoload com estado, sons e tema
-- `assets/personagens/` sprites do PixelLab (ver `FONTE.txt`)
-- `tests/teste.tscn` joga todos os casos sozinho e confere notas, respostas e envio
+- `assets/` imagens, modelos 3D e músicas (origem e licenças em [docs/CREDITOS.md](docs/CREDITOS.md))
+- `tools/` scripts que refazem as imagens e os modelos
+- `docs/` Modo História, créditos e imagens
+- `tests/teste.tscn` joga todos os casos e as seis fases sozinho e confere tudo
 - `build/web/` versão Web já exportada
 - `deploy/` API de cadastro (`api.py`), aviso de privacidade, servidor local, exportação, nginx, instalação na OCI
 
@@ -74,9 +108,14 @@ No celular aparecem botões na tela.
 ```bash
 # teste de ponta a ponta (sem janela)
 godot --headless --path . res://tests/teste.tscn
+# só uma parte: historia1 a historia6, ou historiam para a moto
+SO=historia5 godot --headless --path . res://tests/teste.tscn
 # exportar para a Web (precisa dos export templates 4.3)
 GODOT=/caminho/do/godot deploy/exportar.sh
 ```
+**Atenção:** os testes **apagam o progresso salvo** do jogo neste computador. Rode um por vez, porque
+todos usam o mesmo arquivo.
+
 O tema visual fica em `tema.tres`, gerado por `tools/salvar_tema.gd` a partir de `Jogo._criar_tema()`.
 
 ## Créditos e avisos

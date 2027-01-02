@@ -1,7 +1,17 @@
-Coloque aqui a música de fundo com o nome fundo.ogg ou fundo.mp3.
+Coloque aqui a música de fundo com o nome fundo.mp3.
 Ela toca em loop no lugar do drone sintetizado (scripts/Jogo.gd).
 Depois de trocar a música, exporte de novo (deploy/exportar.sh) e publique.
 Sem arquivo aqui, o jogo usa a trilha gerada por código.
 
-fundo.ogg: "The Late Shift", gerada no Gemini pelo dono do projeto.
-Cortado o silêncio final (2,7 s) e convertido para OGG Vorbis para o loop emendar.
+fundo.mp3: "The Late Shift", gerada no Gemini pelo dono do projeto.
+Cortado o silêncio final (2,7 s) e convertido para MP3 (112 kbps).
+
+ultima_ficha.mp3: "A Última Ficha", criada com IA pelo dono do projeto.
+Toca no Modo História. Cortados o silêncio inicial e o fim quase mudo.
+A música liga e desliga pelo botão ou pela tecla M (Jogo.ligar_musica).
+
+zaira.mp3: a música da Zaíra, com um mantra sobre ter cuidado com a IA, criada com IA pelo dono do projeto.
+Toca dentro da tenda (Modo História). Cortados o silêncio inicial e o fim quase mudo.
+
+As músicas são MP3 porque todo navegador toca. Quem toca é scripts/Musica.gd: na web, a música
+vem aos poucos pelo navegador, sem abrir inteira na memória.

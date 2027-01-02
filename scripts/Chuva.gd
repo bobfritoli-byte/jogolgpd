@@ -4,6 +4,8 @@ extends Node2D
 
 var quantidade := 240
 var area := Rect2(-40, -20, 720, 380)
+## Quanto o vento deita a chuva.
+var inclinacao := 0.16
 var chao_min := 300.0
 var chao_max := 360.0
 var cor := Color(0.62, 0.74, 0.92, 0.38)
@@ -24,7 +26,7 @@ func _nova(qualquer_altura: bool) -> Array:
 func _process(delta: float) -> void:
 	for g in _gotas:
 		g[1] += g[2] * delta
-		g[0] -= g[2] * delta * 0.16
+		g[0] -= g[2] * delta * inclinacao
 		if g[1] >= g[4]:
 			if g[4] < area.end.y - 2:
 				_respingos.append([g[0], g[4], 0.0])
@@ -39,7 +41,7 @@ func _process(delta: float) -> void:
 
 func _draw() -> void:
 	for g in _gotas:
-		draw_line(Vector2(g[0], g[1]), Vector2(g[0] + g[3] * 0.16, g[1] - g[3]), cor, 1.0)
+		draw_line(Vector2(g[0], g[1]), Vector2(g[0] + g[3] * inclinacao, g[1] - g[3]), cor, 1.0)
 	for r in _respingos:
 		var k: float = r[2] / 0.18
 		var a := 0.45 * (1.0 - k)

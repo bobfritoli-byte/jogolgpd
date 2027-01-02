@@ -8,7 +8,6 @@ static func dados() -> Dictionary:
 		"titulo": "Caso 11 · O Diretor Deepfake (IA)",
 		"foco": "Golpes com IA: deepfake em vídeo",
 		"cenario": "diretoria",
-		"cenario_opcoes": {"mesa_x": 500},
 		"largura": 760,
 		"inicio_x": 90,
 		"chuva_db": -14.0,
@@ -21,7 +20,7 @@ static func dados() -> Dictionary:
 			["Detetive", "A Juliana me chamou com urgência: \"Preciso de uma segunda opinião. Agora.\""],
 		],
 		"extras": [
-			{"x": 300, "rotulo": "Olhar pela janela", "falas": [["Narrador", "A chuva lava a cidade. Lá embaixo, o trânsito de sexta parado."]]},
+			{"x": 170, "rotulo": "Olhar pela janela", "falas": [["Narrador", "A chuva lava a cidade. Lá embaixo, o trânsito de sexta parado."]]},
 		],
 		"etapas": [
 			{
@@ -87,6 +86,7 @@ static func dados() -> Dictionary:
 							["Mandar a planilha num arquivo com senha", "Senha no arquivo não muda o fato de entregar dados a um desconhecido."],
 						],
 					}],
+					["encerrar_video"],
 					["falar", [
 						["Narrador", "Juliana liga para o celular do Dr. Augusto que está na agenda. Ele atende de um congresso em outro estado."],
 						["Narrador", "Dr. Augusto: \"Videochamada? Eu passei a tarde em palestras. Não pedi planilha nenhuma!\""],

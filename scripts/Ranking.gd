@@ -33,7 +33,7 @@ func _ready() -> void:
 	v.add_child(sub)
 	v.add_child(_linha(["#", "Detetive", "De onde", "Acertos", "%", "Casos"], Color(0.6, 0.9, 0.88), 10))
 	var rol := ScrollContainer.new()
-	rol.custom_minimum_size = Vector2(544, 222)
+	rol.custom_minimum_size = Vector2(544, 222 if Jogo.participante.has("id") else 190)
 	rol.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	v.add_child(rol)
 	_lista = VBoxContainer.new()
@@ -47,6 +47,14 @@ func _ready() -> void:
 	_voce.add_theme_font_size_override("font_size", 11)
 	_voce.add_theme_color_override("font_color", Color(1, 0.85, 0.35))
 	v.add_child(_voce)
+	if not Jogo.participante.has("id"):
+		_voce.text = "Para aparecer aqui, faça sua ficha. Vale a partir do próximo caso que você resolver."
+		var ficha := Button.new()
+		ficha.text = "Quero participar do ranking"
+		ficha.pressed.connect(func():
+			Jogo.som("blip")
+			Jogo.ir("res://cenas/Cadastro.tscn"))
+		v.add_child(ficha)
 	var voltar := Button.new()
 	voltar.text = "Voltar ao menu"
 	voltar.pressed.connect(_voltar)

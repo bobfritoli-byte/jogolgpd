@@ -6,6 +6,8 @@ var detetive: Detetive
 var camera: Camera2D
 var hud: Hud
 var interagiveis: Array = []
+## Quanto a câmera se adianta para o lado em que o detetive anda.
+var adiante := 54.0
 var _alvo = null
 var _balao: Button
 
@@ -44,9 +46,12 @@ func adicionar(x: float, raio: float, rotulo: String, acao: Callable, condicao: 
 	return d
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
 	if detetive == null:
 		return
+	var rumo := detetive.velocidade / Detetive.VELOCIDADE
+	if absf(rumo) > 0.5:
+		camera.position.x = lerpf(camera.position.x, signf(rumo) * adiante, 1.0 - exp(-1.8 * delta))
 	var melhor = null
 	var menor := INF
 	if Jogo.pode_agir() and not detetive.ocupado:

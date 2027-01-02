@@ -13,6 +13,10 @@ config/icon="res://icon.svg"
 
 Jogo="*res://scripts/Jogo.gd"
 
+[detetive]
+
+cadastro_obrigatorio=false
+
 [display]
 
 window/size/viewport_width=640

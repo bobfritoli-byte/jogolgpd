@@ -62,6 +62,16 @@ Na VM:
 cd jogolgpd && git pull && sudo bash deploy/instalar_oci.sh
 ```
 
+**Para pôr no ar o jogo novo, com o Modo História** (ramo `jogo-completo`), na VM:
+
+```bash
+cd jogolgpd && git fetch && git checkout jogo-completo && sudo bash deploy/instalar_oci.sh
+```
+
+Para voltar ao anterior: `git checkout main && sudo bash deploy/instalar_oci.sh`. Os dados do
+painel ficam como estão. Nesse ramo o cadastro é opcional: se a VM serve a um treinamento,
+ligue `cadastro_obrigatorio` e exporte antes (veja o README).
+
 ## Alternativa: Docker
 
 ```bash

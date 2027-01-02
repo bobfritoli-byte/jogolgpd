@@ -70,6 +70,8 @@ fi
 echo ">> Copiando o jogo para $DESTINO"
 mkdir -p "$DESTINO"
 cp -r "$RAIZ"/build/web/. "$DESTINO"/
+# Comprime uma vez só, aqui, para o nginx não fazer isso a cada visita.
+for f in index.wasm index.js; do gzip -9 -c "$DESTINO/$f" > "$DESTINO/$f.gz"; done
 sed "s#/usr/share/nginx/html#$DESTINO#" "$RAIZ/deploy/nginx.conf" > "$CONF"
 if [ -d /etc/nginx/sites-enabled ]; then
   ln -sf "$CONF" /etc/nginx/sites-enabled/detetive-lgpd

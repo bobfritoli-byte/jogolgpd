@@ -2,11 +2,21 @@ extends Cena
 ## Recepção da Clínica Horizonte: o SMS da Bia (lupa), as perguntas da Íris
 ## e a corrida contra o relógio depois da confissão da Bia.
 
-const LARGURA := 800.0
+const LARGURA := 880.0
 const CHAO := 300.0
 const X_CARTAZ := 330.0
-const X_BIA := 478.0
-const X_IRIS := 690.0
+const X_BIA := 466.0
+const X_IRIS := 795.0
+const X_TI := 672.0
+const PASTA := "res://assets/cenario/clinica/"
+const JANELA := Rect2(30, 148, 112, 128)
+## Móveis: [imagem, x da esquerda, z]. Os personagens ficam nos z 4 e 5.
+const MOVEIS := [
+	["planta", 1, 1], ["bebedouro", 148, 1], ["cadeiras", 266, 1], ["mesinha", 351, 1],
+	["planta", 394, 1], ["totem", 427, 1], ["balcao", 494, 3],
+]
+## Quem espera atendimento: [imagem, x do meio do assento].
+const PACIENTES := [["paciente_rapaz", 281], ["paciente_senhora", 334]]
 
 var bia: Npc
 var iris: Npc
@@ -15,12 +25,28 @@ var etapa := 0
 
 func _ready() -> void:
 	Jogo.ambiente(-16.0)
-	add_child(Desenho.new(_desenhar_sala))
 	add_child(Desenho.new(_desenhar_janela, 0.0, true))
-	add_child(Desenho.new(_desenhar_servidor, 0.0, true))
+	_sala()
+	add_child(Desenho.new(_desenhar_parede))
+	Interior.sala_ti(self, X_TI, CHAO, [73], true)
 	var placa := Neon.new("CLÍNICA HORIZONTE", Color(0.4, 1.0, 0.9), 13, false, false)
-	placa.position = Vector2(538, 118)
+	placa.position = Vector2(571 - round(placa.largura() / 2.0), 118)
+	placa.material = Atmosfera.sem_sombra()
 	add_child(placa)
+
+	var clima := Atmosfera.new().montar_interior(Color(0.74, 0.77, 0.83))
+	add_child(clima)
+	for x in [123, 333, 548, 759]:
+		clima.luz(Vector2(x, 130), Color(0.8, 0.97, 1.0), 170.0, 0.55, 0.0, 0.0)
+	clima.luz(Vector2(123, 26), Color(0.8, 0.97, 1.0), 60.0, 0.0, 0.0, 0.3)
+	clima.luz(Vector2(333, 26), Color(0.8, 0.97, 1.0), 60.0, 0.0, 0.0, 0.3)
+	# esta lâmpada está com mau contato
+	clima.luz(Vector2(548, 26), Color(0.8, 0.97, 1.0), 60.0, 0.0, 0.35, 0.3)
+	clima.luz(Vector2(759, 26), Color(0.8, 0.97, 1.0), 60.0, 0.0, 0.0, 0.3)
+	clima.luz(Vector2(571, 114), Color(0.4, 1.0, 0.9), 110.0, 0.7, 0.0, 0.22, placa)
+	clima.luz(Vector2(86, 215), Color(0.45, 0.55, 1.0), 90.0, 0.35, 0.25, 0.0)
+	clima.luz(Vector2(X_TI + 110, 235), Color(0.45, 0.7, 1.0), 115.0, 0.75, 0.1, 0.0)
+	clima.luz(Vector2(X_TI + 96, 158), Color(0.35, 0.8, 1.0), 60.0, 0.5, 0.0, 0.22)
 
 	bia = Npc.new().configurar("recepcionista", "west")
 	bia.position = Vector2(X_BIA, CHAO)
@@ -28,12 +54,9 @@ func _ready() -> void:
 	bia.alerta = true
 	add_child(bia)
 	iris = Npc.new().configurar("informante", "west")
-	iris.position = Vector2(X_IRIS, CHAO)
-	iris.z_index = 4
+	iris.position = Vector2(X_IRIS, CHAO + 16)  # à frente do vidro, mais perto da tela
+	iris.z_index = 6
 	add_child(iris)
-	var balcao := Desenho.new(_desenhar_balcao)
-	balcao.z_index = 3
-	add_child(balcao)
 
 	preparar(LARGURA, 220.0, CHAO)
 	adicionar(X_CARTAZ, 40.0, "Ler o cartaz", _ler_cartaz, func(): return not Jogo.pontos.has("cartaz"))
@@ -151,29 +174,48 @@ func _quiz() -> void:
 
 # ---------------------------------------------------------------- desenho
 
-func _desenhar_sala(ci: CanvasItem) -> void:
-	ci.draw_rect(Rect2(0, 0, LARGURA, CHAO), Color(0.16, 0.22, 0.25))
-	ci.draw_rect(Rect2(0, 0, LARGURA, 24), Color(0.1, 0.13, 0.15))
-	for x in [120, 330, 540, 730]:
-		ci.draw_rect(Rect2(x - 30, 22, 60, 4), Color(0.85, 1.0, 1.0))
-		ci.draw_colored_polygon(PackedVector2Array([Vector2(x - 30, 26), Vector2(x + 30, 26), Vector2(x + 70, CHAO), Vector2(x - 70, CHAO)]), Color(0.8, 1.0, 1.0, 0.035))
-	ci.draw_rect(Rect2(0, CHAO - 60, LARGURA, 60), Color(0.12, 0.18, 0.2))
-	ci.draw_rect(Rect2(0, CHAO - 61, LARGURA, 2), Color(0.25, 0.35, 0.37))
-	for y in range(int(CHAO), 360, 12):
-		for x in range(0, int(LARGURA), 24):
-			var par := (x / 24 + y / 12) % 2 == 0
-			ci.draw_rect(Rect2(x, y, 24, 12), Color(0.12, 0.15, 0.17) if par else Color(0.1, 0.12, 0.14))
-	ci.draw_rect(Rect2(0, CHAO, LARGURA, 1), Color(0.3, 0.4, 0.42))
-	# porta de vidro
-	ci.draw_rect(Rect2(186, CHAO - 120, 56, 120), Color(0.08, 0.1, 0.12))
-	ci.draw_rect(Rect2(190, CHAO - 116, 24, 116), Color(0.2, 0.3, 0.45, 0.8))
-	ci.draw_rect(Rect2(216, CHAO - 116, 24, 116), Color(0.2, 0.3, 0.45, 0.8))
-	# cadeiras de espera
-	for x in [262, 294, 326]:
-		ci.draw_rect(Rect2(x, CHAO - 34, 26, 6), Color(0.2, 0.45, 0.5))
-		ci.draw_rect(Rect2(x + 2, CHAO - 54, 22, 20), Color(0.18, 0.4, 0.45))
-		ci.draw_rect(Rect2(x + 3, CHAO - 28, 2, 28), Color(0.1, 0.1, 0.12))
-		ci.draw_rect(Rect2(x + 21, CHAO - 28, 2, 28), Color(0.1, 0.1, 0.12))
+## Parede, piso e móveis em pixel art. Os vidros da janela são transparentes:
+## a cidade e a chuva são desenhadas atrás.
+func _sala() -> void:
+	for camada in ["sala", "sala_luz"]:
+		var spr := Sprite2D.new()
+		spr.texture = load(PASTA + camada + ".png")
+		spr.centered = false
+		if camada == "sala_luz":
+			spr.material = Atmosfera.sem_sombra()
+		add_child(spr)
+	for p in PACIENTES:
+		var gente := Sprite2D.new()
+		gente.texture = load(PASTA + p[0] + ".png")
+		gente.centered = false
+		gente.position = Vector2(p[1] - 30, CHAO + 4 - gente.texture.get_height())
+		gente.z_index = 2
+		add_child(gente)
+	for m in MOVEIS:
+		var tex: Texture2D = load(PASTA + m[0] + ".png")
+		var movel := Node2D.new()
+		movel.position = Vector2(m[1] + tex.get_width() / 2.0, CHAO + 1)
+		movel.z_index = m[2]
+		add_child(movel)
+		var meia := tex.get_width() / 2.0
+		movel.add_child(Desenho.new(func(ci):
+			ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2(1.0, minf(0.25, 5.0 / meia)))
+			ci.draw_circle(Vector2.ZERO, meia + 3.0, Color(0, 0.02, 0.05, 0.35))
+			ci.draw_set_transform(Vector2.ZERO)))
+		var spr := Sprite2D.new()
+		spr.texture = tex
+		spr.centered = false
+		spr.position = Vector2(-meia, -tex.get_height())
+		movel.add_child(spr)
+
+
+func _desenhar_parede(ci: CanvasItem) -> void:
+	# noite do lado de fora da porta de vidro
+	for x in [181, 221]:
+		ci.draw_rect(Rect2(x, 208, 32, 85), Color(0.04, 0.06, 0.16, 0.5))
+		for l in [[4, 22, Color(1, 0.8, 0.45, 0.8)], [12, 40, Color(1, 0.35, 0.6, 0.7)], [21, 14, Color(1, 0.8, 0.45, 0.6)], [25, 52, Color(0.4, 0.8, 1, 0.7)], [8, 63, Color(1, 0.7, 0.3, 0.7)]]:
+			ci.draw_rect(Rect2(x + l[0], 208 + l[1], 2, 2), l[2])
+			ci.draw_rect(Rect2(x + l[0] - 1, 207 + l[1], 4, 4), Color(l[2], 0.18))
 	# cartaz LGPD
 	ci.draw_rect(Rect2(300, 104, 64, 84), Color(0.9, 0.92, 0.88))
 	ci.draw_rect(Rect2(300, 104, 64, 16), Color(0.2, 0.55, 0.55))
@@ -190,17 +232,12 @@ func _desenhar_sala(ci: CanvasItem) -> void:
 	ci.draw_line(Vector2(420, 84), Vector2(420, 74), Color(0.1, 0.1, 0.12), 2.0)
 	ci.draw_line(Vector2(420, 84), Vector2(416, 76), Color(0.1, 0.1, 0.12), 1.0)
 	# placa atrás do balcão
-	ci.draw_rect(Rect2(526, 96, 190, 32), Color(0.06, 0.1, 0.11))
-	ci.draw_rect(Rect2(526, 96, 190, 32), Color(0.4, 1.0, 0.9, 0.5), false, 1.0)
-	# vaso
-	ci.draw_rect(Rect2(372, CHAO - 22, 16, 22), Color(0.4, 0.25, 0.2))
-	for i in 5:
-		ci.draw_rect(Rect2(366 + i * 6, CHAO - 44 + (i % 2) * 6, 4, 24), Color(0.15, 0.45 + i * 0.04, 0.25))
+	ci.draw_rect(Rect2(476, 96, 190, 32), Color(0.06, 0.1, 0.11))
+	ci.draw_rect(Rect2(476, 96, 190, 32), Color(0.4, 1.0, 0.9, 0.5), false, 1.0)
 
 
 func _desenhar_janela(ci: CanvasItem) -> void:
-	var r := Rect2(24, 80, 140, 150)
-	ci.draw_rect(r.grow(4), Color(0.08, 0.1, 0.12))
+	var r := JANELA
 	ci.draw_rect(r, Color(0.05, 0.06, 0.13))
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 99
@@ -217,30 +254,6 @@ func _desenhar_janela(ci: CanvasItem) -> void:
 		x += w + 2
 	var t := Time.get_ticks_msec() / 1000.0
 	for i in 40:
-		var gx := r.position.x + fmod(i * 37.3 - t * 40.0 + 500.0, r.size.x)
+		var gx := r.position.x + fmod(i * 23.7 - t * 40.0 + 500.0, r.size.x)
 		var gy := r.position.y + fmod(i * 53.7 + t * 260.0, r.size.y - 8)
 		ci.draw_line(Vector2(gx, gy), Vector2(gx + 1, gy + 7), Color(0.6, 0.75, 0.95, 0.4), 1.0)
-	ci.draw_rect(Rect2(r.position.x + r.size.x / 2 - 1, r.position.y, 3, r.size.y), Color(0.08, 0.1, 0.12))
-	ci.draw_rect(Rect2(r.position.x, r.position.y + 70, r.size.x, 3), Color(0.08, 0.1, 0.12))
-
-
-func _desenhar_servidor(ci: CanvasItem) -> void:
-	var x := 726.0
-	ci.draw_rect(Rect2(x, CHAO - 120, 44, 120), Color(0.07, 0.08, 0.1))
-	ci.draw_rect(Rect2(x, CHAO - 120, 44, 120), Color(0.25, 0.3, 0.35), false, 1.0)
-	var t := Time.get_ticks_msec() / 250
-	for i in 9:
-		var y := CHAO - 112 + i * 12
-		ci.draw_rect(Rect2(x + 4, y, 36, 9), Color(0.12, 0.13, 0.16))
-		var a := 1.0 if (t + i * 3) % 5 != 0 else 0.2
-		ci.draw_rect(Rect2(x + 30, y + 3, 2, 2), Color(0.3, 1.0, 0.5, a))
-		ci.draw_rect(Rect2(x + 34, y + 3, 2, 2), Color(1.0, 0.7, 0.2, 1.2 - a))
-
-
-func _desenhar_balcao(ci: CanvasItem) -> void:
-	ci.draw_rect(Rect2(520, CHAO - 44, 150, 44), Color(0.82, 0.86, 0.84))
-	ci.draw_rect(Rect2(516, CHAO - 48, 158, 6), Color(0.95, 0.97, 0.96))
-	ci.draw_rect(Rect2(520, CHAO - 30, 150, 4), Color(0.3, 0.7, 0.7))
-	ci.draw_rect(Rect2(600, CHAO - 72, 34, 22), Color(0.1, 0.1, 0.12))
-	ci.draw_rect(Rect2(602, CHAO - 70, 30, 18), Color(0.3, 0.55, 0.7))
-	ci.draw_rect(Rect2(614, CHAO - 50, 6, 4), Color(0.1, 0.1, 0.12))

@@ -1,6 +1,7 @@
 extends CanvasLayer
 ## Caixa de diálogo com retrato, texto digitado e escolhas.
 ## Uso: await Jogo.dialogo.falar([["Bia", "texto"], ...])
+## Quem fala "Pensamento" não fala: o texto vai para o balãozinho do detetive.
 ##      var i: int = await Jogo.dialogo.escolher("Íris", "Pergunta?", ["a", "b"])
 
 signal _avancar
@@ -12,7 +13,48 @@ const PERSONAGENS := {
 	"Íris": {"cor": Color(0.55, 0.95, 0.62), "pasta": "informante"},
 	"Sujeito de capuz": {"cor": Color(1.0, 0.38, 0.85), "pasta": "golpista"},
 	"Juliana": {"cor": Color(1.0, 0.78, 0.45), "pasta": "juliana"},
+	"Dona Lourdes": {"cor": Color(1.0, 0.72, 0.78), "imagem": "historia/lourdes"},
+	"Tião": {"cor": Color(0.62, 0.9, 0.7), "imagem": "historia/tiao"},
+	"Célia": {"cor": Color(0.95, 0.62, 0.62), "imagem": "historia/celia"},
+	"Seu Nestor": {"cor": Color(0.85, 0.8, 0.6), "pasta": ""},
+	"Beto": {"cor": Color(1.0, 0.55, 0.45), "pasta": ""},
+	"Ivone": {"cor": Color(0.65, 0.75, 1.0), "pasta": ""},
+	"Zaíra": {"cor": Color(0.82, 0.62, 1.0), "imagem": "historia/zaira_rosto"},
+	"Rodgers": {"cor": Color(0.5, 0.72, 1.0), "imagem": "historia/rodgers_rosto"},
+	"Otávio": {"cor": Color(0.72, 0.82, 0.70), "imagem": "historia/rosto/gerente"},
+	"Jéferson": {"cor": Color(1.0, 0.58, 0.48), "imagem": "historia/rosto/jeferson"},
+	"Dona Cida": {"cor": Color(1.0, 0.85, 0.55), "imagem": "historia/rosto/cida"},
+	"Seu Jair": {"cor": Color(0.70, 0.78, 0.92), "imagem": "historia/rosto/vigia"},
+	"Conta Corrente": {"cor": Color(0.85, 0.62, 1.0), "imagem": "historia/rosto/corrente"},
+	"Ajudante nº 1": {"cor": Color(0.45, 0.75, 1.0), "imagem": "historia/rosto/ajudante_a"},
+	"Ajudante nº 2": {"cor": Color(1.0, 0.55, 0.95), "imagem": "historia/rosto/ajudante_b"},
 	"Voz no telefone": {"cor": Color(1.0, 0.38, 0.85), "pasta": ""},
+	"Botelho": {"cor": Color(0.55, 0.95, 0.60), "imagem": "historia/rosto/botelho"},
+	"Suélen": {"cor": Color(1.0, 0.55, 0.78), "imagem": "historia/rosto/suelen"},
+	"Neide": {"cor": Color(0.95, 0.82, 0.55), "imagem": "historia/rosto/neide"},
+	"Wellington": {"cor": Color(0.60, 0.80, 1.0), "imagem": "historia/rosto/wellington"},
+	"Priscila": {"cor": Color(0.55, 0.92, 0.75), "imagem": "historia/rosto/priscila"},
+	"Seu Gilberto": {"cor": Color(0.82, 0.80, 0.92), "imagem": "historia/rosto/gilberto"},
+	"Seu Anselmo": {"cor": Color(0.85, 0.75, 0.55), "imagem": "historia/rosto/anselmo"},
+	"Irene": {"cor": Color(0.92, 0.88, 0.72), "imagem": "historia/rosto/irene"},
+	"Amina": {"cor": Color(0.62, 0.86, 0.92), "imagem": "historia/rosto/amina"},
+	"Davi": {"cor": Color(0.55, 0.85, 1.0), "imagem": "historia/rosto/davi"},
+	"Ademir": {"cor": Color(1.0, 0.55, 0.50), "imagem": "historia/rosto/ademir"},
+	"Passageira": {"cor": Color(0.85, 0.80, 0.92), "imagem": "historia/rosto/pedestre_a"},
+	"Zaíra, na cabine": {"cor": Color(0.82, 0.62, 1.0), "imagem": "historia/zaira_rosto"},
+	"Zaíra, na fita": {"cor": Color(0.82, 0.62, 1.0), "imagem": "historia/zaira_rosto"},
+	"Dona Lourdes, na fita": {"cor": Color(1.0, 0.72, 0.78), "imagem": "historia/lourdes"},
+	"Voz igual à dela": {"cor": Color(1.0, 0.45, 0.60), "pasta": ""},
+	"Norberto": {"cor": Color(0.80, 0.84, 1.0), "imagem": "historia/rosto/norberto"},
+	"Dr. Couto": {"cor": Color(0.70, 0.78, 0.95), "imagem": "historia/rosto/couto"},
+	"Motorista": {"cor": Color(0.90, 0.88, 0.80), "imagem": "historia/rosto/porteiro"},
+	"Violeta": {"cor": Color(0.80, 0.55, 1.0), "imagem": "historia/rosto/violeta"},
+	"Voz igual à sua": {"cor": Color(1.0, 0.38, 0.85), "pasta": "detetive"},
+	"Teclado": {"cor": Color(0.5, 1.0, 0.9), "pasta": ""},
+	"Louro": {"cor": Color(0.55, 1.0, 0.45), "pasta": ""},
+	"Camila 01": {"cor": Color(0.55, 0.95, 1.0), "pasta": ""},
+	"Delegada Helena": {"cor": Color(0.70, 0.80, 1.0), "imagem": "historia/rosto/helena"},
+	"Rádio": {"cor": Color(1.0, 0.80, 0.45), "pasta": ""},
 }
 const VELOCIDADE := 55.0
 
@@ -27,6 +69,7 @@ var _digitando := false
 var _esperando_escolha := false
 var _t := 0.0
 var _retratos := {}
+var nuvem: Nuvem
 
 
 func _ready() -> void:
@@ -43,6 +86,10 @@ func _ready() -> void:
 	_painel.offset_bottom = -8
 	_painel.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	add_child(_painel)
+
+	nuvem = Nuvem.new()
+	nuvem.visible = false
+	add_child(nuvem)
 
 	var linha := HBoxContainer.new()
 	linha.add_theme_constant_override("separation", 10)
@@ -87,7 +134,7 @@ func _retrato_de(pasta: String) -> Texture2D:
 		return null
 	if not _retratos.has(pasta):
 		var a := AtlasTexture.new()
-		a.atlas = load("res://assets/personagens/%s/south.png" % pasta)
+		a.atlas = load("res://assets/%s.png" % (pasta if "/" in pasta else "personagens/%s/south" % pasta))
 		a.region = Rect2(17, 0, 30, 28)
 		_retratos[pasta] = a
 	return _retratos[pasta]
@@ -95,7 +142,7 @@ func _retrato_de(pasta: String) -> Texture2D:
 
 func _mostrar(quem: String, texto: String) -> void:
 	var info: Dictionary = PERSONAGENS.get(quem, {"cor": Color(0.85, 0.85, 0.7), "pasta": ""})
-	var tex := _retrato_de(info["pasta"])
+	var tex := _retrato_de(info.get("imagem", info.get("pasta", "")))
 	_moldura.visible = tex != null
 	_retrato.texture = tex
 	_nome.text = "" if quem == "Narrador" else quem
@@ -105,12 +152,18 @@ func _mostrar(quem: String, texto: String) -> void:
 	_texto.visible_characters = 0
 	_t = 0.0
 	_digitando = true
+	nuvem.visible = quem == "Pensamento"
+	_painel.visible = not nuvem.visible
+	if nuvem.visible:
+		nuvem.letras = 0
+		nuvem.escrever(texto)
 	_seta.modulate.a = 0.0
 
 
 func _fim_digitacao() -> void:
 	_digitando = false
 	_texto.visible_characters = -1
+	nuvem.letras = -1
 	_seta.modulate.a = 1.0
 
 
@@ -124,7 +177,8 @@ func _process(delta: float) -> void:
 			if n % 3 == 0:
 				Jogo.som("tecla", -8.0)
 			_texto.visible_characters = n
-		if n >= _texto.get_total_character_count():
+			nuvem.letras = n
+		if n >= _texto.text.length():
 			_fim_digitacao()
 	elif not _esperando_escolha:
 		_seta.modulate.a = 0.5 + 0.5 * sin(Time.get_ticks_msec() / 180.0)

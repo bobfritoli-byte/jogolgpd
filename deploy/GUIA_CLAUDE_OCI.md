@@ -160,7 +160,7 @@ docker run -d --restart unless-stopped -p 80:80 --name detetive-lgpd detetive-lg
 ```
 
 ### Opcional · Trocar a música de fundo
-1. Coloque o arquivo em `assets/musica/fundo.ogg` ou `assets/musica/fundo.mp3`.
+1. Coloque o arquivo em `assets/musica/fundo.mp3`.
 2. Instale o **Godot 4.3** e os **export templates 4.3** (godotengine.org/download/archive/4.3-stable).
 3. Exporte: `GODOT=/caminho/do/godot deploy/exportar.sh`.
 4. Teste: `godot --headless --path . res://tests/teste.tscn` deve terminar com `0 falha(s)`.

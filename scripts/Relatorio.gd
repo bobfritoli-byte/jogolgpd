@@ -96,7 +96,7 @@ func _ready() -> void:
 	saiba.pressed.connect(func(): OS.shell_open("https://cartilha.cert.br/"))
 	botoes.add_child(saiba)
 	var menu := Button.new()
-	menu.text = "Outros casos"
+	menu.text = "Voltar ao quadro"
 	menu.pressed.connect(func(): Jogo.ir("res://cenas/Casos.tscn"))
 	botoes.add_child(menu)
 	de_novo.call_deferred("grab_focus")
@@ -107,6 +107,9 @@ func _ready() -> void:
 	v.add_child(_envio)
 	var enviado: bool = await Jogo.enviar_resultado()
 	if is_instance_valid(_envio):
+		if not Jogo.participante.has("id"):
+			_envio.text = "Caso resolvido! Seu progresso fica guardado neste aparelho."
+			return
 		_envio.text = "Resultado registrado." if enviado else "Não foi possível enviar o resultado agora (sem conexão com o servidor)."
 
 

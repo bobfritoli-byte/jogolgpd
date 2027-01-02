@@ -7,22 +7,21 @@ static func dados() -> Dictionary:
 		"id": 7,
 		"titulo": "Caso 7 · O Mutirão Grátis",
 		"foco": "Coleta de dados (phishing)",
-		"cenario": "rua",
-		"cenario_opcoes": {"ponto_x": 300, "semente": 9},
-		"largura": 1000,
+		"cenario": "quarteirao",
+		"cenario_opcoes": {"ponto_x": 284},
+		"largura": 1335,
 		"inicio_x": 60,
 		"chuva_db": -4.0,
 		"npcs": [
 			{"nome": "Bia", "pasta": "recepcionista", "x": 430, "dir": "west"},
-			{"nome": "Íris", "pasta": "informante", "x": 820, "dir": "west"},
+			{"nome": "Íris", "pasta": "informante", "x": 2400 + 520, "dir": "west"},
 		],
-		"letreiros": [["FARMÁCIA", "#66ff99", 11, 640, 150]],
 		"intro": [
 			["Narrador", "Ponto de ônibus, fim de tarde. Um cartaz amarelo grita: \"EXAMES GRÁTIS! QR AQUI\"."],
 			["Detetive", "Bia está ali, de celular na mão, preenchendo alguma coisa. Melhor ver o que é."],
 		],
 		"extras": [
-			{"x": 330, "rotulo": "Examinar o cartaz", "examinar": true, "falas": [["Narrador", "Cartaz colado por cima do anúncio oficial. Nenhum endereço, só o QR code."], ["Detetive", "QR code é só um link disfarçado. Dá para colar um falso em qualquer lugar."]]},
+			{"x": 316, "rotulo": "Examinar o cartaz", "examinar": true, "falas": [["Narrador", "Cartaz colado por cima do anúncio oficial. Nenhum endereço, só o QR code."], ["Detetive", "QR code é só um link disfarçado. Dá para colar um falso em qualquer lugar."]]},
 		],
 		"etapas": [
 			{
@@ -98,12 +97,35 @@ static func dados() -> Dictionary:
 						],
 					}],
 					["anotar", "url", "Leia o endereço até o fim", "Site que pede CPF, documento, selfie ou senha: confira o endereço completo ou digite você o site oficial. Cadeado não garante que o site é verdadeiro. QR code em cartaz pode levar a site falso."],
-					["falar", [["Bia", "A Íris está ali na farmácia. Ela entende disso."]]],
+					["falar", [
+						["Bia", "Vou agora mesmo registrar o boletim de ocorrência. A Íris está ali na farmácia, ela entende disso."],
+						["Bia", "Olha, o meu táxi!"],
+					]],
+					["taxi", "Bia", 590],
+					["falar", [
+						["Detetive", "..."],
+						["Detetive", "Nem deu tchau. A gente salva o dia da pessoa e não ganha nem um tchauzinho."],
+						["Detetive", "Tudo bem. Pelo menos foi direto registrar o boletim. Vamos à farmácia."],
+					]],
 				],
 			},
 			{
-				"x": 820, "rotulo": "Falar com Íris", "objetivo": "Fale com Íris »", "npc": "Íris",
+				"x": 965, "raio": 40, "rotulo": "Entrar na farmácia", "objetivo": "Encontre Íris na farmácia »",
+				"acoes": [["entrar"]],
+			},
+			{
+				"x": 2400 + 520, "rotulo": "Falar com Íris", "objetivo": "Fale com Íris »", "npc": "Íris",
 				"acoes": [
+					["falar", [
+						["Íris", "Detetive! Bom lugar para a gente se encontrar. Farmácia rende assunto quando o tema é dado pessoal."],
+						["Detetive", "Aqui? Eu só vim atrás de você. No máximo, um remédio para dor de cabeça."],
+						["Íris", "Em 2025, a ANPD notificou redes de farmácias sobre o uso de dados dos clientes. Em um programa, a identidade era conferida por biometria."],
+						["Íris", "A ANPD mandou oferecer outra opção e facilitar a consulta sobre quanto tempo os dados ficam guardados."],
+						["Íris", "E abriu um processo para investigar se dados sensíveis viravam perfil de comportamento, para mostrar propaganda."],
+						["Detetive", "Faz sentido. O que a pessoa compra na farmácia conta muito sobre a saúde dela."],
+						["Íris", "Pois é. Se até empresa conhecida precisa se explicar, imagine um cartaz colado num ponto de ônibus."],
+					]],
+					["anotar", "farmacia", "Na farmácia, você pode perguntar", "Antes de dar CPF ou digital, pergunte para que serve, por quanto tempo fica guardado e se há outra forma de se identificar. A LGPD garante informação clara sobre o uso dos seus dados (art. 9º). Em fevereiro de 2025, a ANPD determinou que uma rede de farmácias oferecesse alternativa à biometria em um de seus programas."],
 					["falar", [
 						["Íris", "Vi o cartaz. Já mandei derrubar o site com o provedor e avisei a operadora."],
 						["Íris", "E atenção: biometria facial é dado pessoal sensível pela LGPD. Quem coleta precisa de motivo forte e proteção extra."],
@@ -116,5 +138,5 @@ static func dados() -> Dictionary:
 		],
 		"perdidas": "Passos que ficaram fora de ordem",
 		"epilogo": "O site falso saiu do ar em poucas horas. Bia registrou o boletim, trocou a senha e passou a conferir o Registrato todo mês. Nenhum empréstimo foi aberto no nome dela.",
-		"fonte": "Baseado na Cartilha de Segurança para Internet (CERT.br/NIC.br, cartilha.cert.br, licença Creative Commons), no Registrato do Banco Central e na LGPD (art. 5º, II). Empresas, pessoas e endereços são fictícios.",
+		"fonte": "Baseado na Cartilha de Segurança para Internet (CERT.br/NIC.br, cartilha.cert.br, licença Creative Commons), no Registrato do Banco Central, na LGPD (art. 5º, II e art. 9º) e na notícia da ANPD sobre a fiscalização de redes de farmácias (gov.br/anpd, 07/02/2025). Empresas, pessoas e endereços são fictícios.",
 	}

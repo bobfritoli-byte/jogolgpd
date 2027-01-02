@@ -45,6 +45,9 @@ const ROTEIROS := [
 	"res://casos/caso08.gd", "res://casos/caso09.gd", "res://casos/caso10.gd", "res://casos/caso11.gd",
 ]
 const ARQ_PARTICIPANTE := "user://participante.cfg"
+const ARQ_AJUSTES := "user://ajustes.cfg"
+## Músicas em arquivo e o volume em que cada uma toca.
+const TRILHAS := {"fundo": -12.0, "ultima_ficha": -7.0, "zaira": -7.0}
 
 var caso := 2
 ## Todos os casos: id -> dados (título, início, máximos, nomes, fonte, epílogo...)
@@ -71,8 +74,16 @@ var _toast_tween: Tween
 var _sons := {}
 var _players: Array = []
 var _proximo_player := 0
+var _vez_do_passo := 0
 var _chuva: AudioStreamPlayer
-var _musica: AudioStreamPlayer
+var _musica: Musica
+var _trilha := "fundo"
+var _trilha_tw: Tween
+var _trilha_pos := {}               # onde cada música parou, para continuar dali
+## Preferência da pessoa, salva no aparelho. Muda com o botão ou com a tecla M.
+var musica_ligada := true
+var _fundo_calado := false
+signal musica_mudou
 
 
 func _ready() -> void:
@@ -149,6 +160,16 @@ func _carregar_casos() -> void:
 		d["inicio"] = "res://cenas/Investigacao.tscn"
 		d["roteiro"] = true
 		casos[int(d["id"])] = d
+	# Na tela os casos vão de 1 em diante. Os ids (e o título enviado ao servidor)
+	# continuam os de sempre, para não bagunçar resultados já guardados.
+	var ids: Array = casos.keys()
+	ids.sort()
+	for i in ids.size():
+		var d: Dictionary = casos[ids[i]].duplicate()
+		d["titulo_servidor"] = d["titulo"]
+		d["nome"] = str(d["titulo"]).get_slice(" · ", 1)
+		d["titulo"] = "Caso %d · %s" % [i + 1, d["nome"]]
+		casos[ids[i]] = d
 
 
 func _maximo_acao(tipo: String, cfg: Dictionary) -> int:
@@ -356,7 +377,7 @@ func enviar_resultado() -> bool:
 	var r := await api(HTTPClient.METHOD_POST, "/api/resultado", {
 		"id": participante["id"], "caso": caso, "nota": n,
 		"pontos": total(), "maximo": maximo(), "detalhes": pontos,
-		"titulo": dados_caso()["titulo"], "respostas": respostas,
+		"titulo": dados_caso()["titulo_servidor"], "respostas": respostas,
 	})
 	return int(r["codigo"]) == 200
 
@@ -459,7 +480,90 @@ func som(nome: String, volume_db := 0.0) -> void:
 	_proximo_player = (_proximo_player + 1) % _players.size()
 	p.stream = _sons[nome]
 	p.volume_db = volume_db
+	p.pitch_scale = 1.0
 	p.play()
+
+
+## Troca a música de fundo (nome de um arquivo em assets/musica), com passagem suave.
+func trilha(nome: String, menos_db := 0.0) -> void:
+	if nome == _trilha or not ResourceLoader.exists("res://assets/musica/%s.mp3" % nome):
+		volume_trilha(menos_db)
+		return
+	_trilha_pos[_trilha] = _musica.get_playback_position()
+	_trilha = nome
+	var nova: AudioStream = load("res://assets/musica/%s.mp3" % nome)
+	nova.loop = true
+	if _trilha_tw:
+		_trilha_tw.kill()
+	_trilha_tw = create_tween()
+	if _musica.playing:
+		_trilha_tw.tween_property(_musica, "volume_db", -45.0, 0.5)
+	_trilha_tw.tween_callback(func():
+		_musica.stream = nova
+		_musica.volume_db = TRILHAS.get(nome, -12.0) - menos_db
+		_musica.play(_trilha_pos.get(nome, 0.0))
+		_aplicar_musica())
+
+
+## Abaixa ou levanta a música sem trocar: dentro de casa, nas conversas.
+func volume_trilha(menos_db: float, tempo := 0.8) -> void:
+	var nome := _trilha
+	if _trilha_tw and _trilha_tw.is_running():
+		await _trilha_tw.finished
+	if nome != _trilha:  # trocaram a música enquanto esta esperava
+		return
+	_trilha_tw = create_tween()
+	_trilha_tw.tween_property(_musica, "volume_db", TRILHAS.get(_trilha, -12.0) - menos_db, tempo)
+
+
+func ligar_musica(sim: bool) -> void:
+	musica_ligada = sim
+	_aplicar_musica()
+	var cf := ConfigFile.new()
+	cf.load(ARQ_AJUSTES)
+	cf.set_value("som", "musica", sim)
+	cf.save(ARQ_AJUSTES)
+	musica_mudou.emit()
+
+
+## A perseguição tem música própria e cala a de fundo enquanto corre.
+func calar_fundo(sim: bool) -> void:
+	_fundo_calado = sim
+	_aplicar_musica()
+
+
+## Pausa em vez de emudecer um canal: na web, emudecer um canal calava tudo.
+func _aplicar_musica() -> void:
+	_musica.stream_paused = _fundo_calado or not musica_ligada
+	for m in get_tree().get_nodes_in_group("musica"):
+		m.stream_paused = not musica_ligada
+
+
+## Botão pronto de ligar e desligar a música, para qualquer tela.
+func botao_musica(tam := 10) -> Button:
+	var b := Button.new()
+	b.focus_mode = Control.FOCUS_NONE
+	b.add_theme_font_size_override("font_size", tam)
+	var pinta := func(): b.text = "Música: sim" if musica_ligada else "Música: não"
+	pinta.call()
+	b.pressed.connect(func(): ligar_musica(not musica_ligada))
+	musica_mudou.connect(pinta)
+	b.tree_exiting.connect(func(): musica_mudou.disconnect(pinta))
+	return b
+
+
+func _unhandled_key_input(ev: InputEvent) -> void:
+	if ev is InputEventKey and ev.pressed and not ev.echo and ev.physical_keycode == KEY_M:
+		ligar_musica(not musica_ligada)
+		aviso("Música ligada" if musica_ligada else "Música desligada")
+
+
+## Passo no piso dado: "madeira", "piso", "calcada", "asfalto" ou "poca". Cada um
+## tem quatro variações e muda um pouco de tom, para não soar repetido.
+func passo(piso: String, volume_db := 0.0) -> void:
+	_vez_do_passo = (_vez_do_passo + 1 + randi() % 2) % 4
+	som("pe_%s%d" % [piso, _vez_do_passo], volume_db)
+	_players[posmod(_proximo_player - 1, _players.size())].pitch_scale = randf_range(0.94, 1.07)
 
 
 func ambiente(chuva_db: float, musica := true) -> void:
@@ -468,6 +572,7 @@ func ambiente(chuva_db: float, musica := true) -> void:
 	_chuva.volume_db = chuva_db
 	if musica and not _musica.playing:
 		_musica.play()
+		_aplicar_musica()
 
 
 func _wav(a: PackedFloat32Array, taxa := 22050, loop := false) -> AudioStreamWAV:
@@ -505,7 +610,7 @@ func _tom(notas: Array, dur: float, forma := "seno", vol := 0.35) -> AudioStream
 
 
 func _criar_sons() -> void:
-	for i in 5:
+	for i in 8:
 		var p := AudioStreamPlayer.new()
 		add_child(p)
 		_players.append(p)
@@ -549,11 +654,13 @@ func _criar_sons() -> void:
 		v += sin(TAU * 131.25 * t) * 0.12 * (1.0 - lfo1 * 0.5)
 		v += sin(TAU * 196.875 * t) * 0.05 * lfo2
 		m[i] = v * 0.22
-	_musica = AudioStreamPlayer.new()
+	var ajustes := ConfigFile.new()
+	musica_ligada = ajustes.load(ARQ_AJUSTES) != OK or bool(ajustes.get_value("som", "musica", true))
+	_musica = Musica.new()
 	_musica.stream = _wav(m, taxa, true)
 	_musica.volume_db = -6.0
 	# Se existir uma trilha em arquivo (ex.: feita no Gemini), ela substitui o drone.
-	for caminho in ["res://assets/musica/fundo.ogg", "res://assets/musica/fundo.mp3"]:
+	for caminho in ["res://assets/musica/fundo.mp3", "res://assets/musica/fundo.ogg"]:
 		if ResourceLoader.exists(caminho):
 			var trilha = load(caminho)
 			trilha.loop = true
@@ -568,9 +675,122 @@ func _criar_sons() -> void:
 	_sons["erro"] = _tom([220, 150], 0.11, "quadrada", 0.3)
 	_sons["anotar"] = _tom([523, 659, 784], 0.07, "seno", 0.35)
 	_sons["vitoria"] = _tom([523, 659, 784, 1046], 0.13, "seno", 0.4)
+	_sons["gota"] = _tom([1750, 980], 0.03, "seno", 0.35)
+	_sons["sino"] = _tom([1318, 1046, 880], 0.5, "seno", 0.28)
 	var porta := PackedFloat32Array()
 	var f := 0.0
 	for i in int(taxa * 0.35):
 		f += (rng.randf_range(-1.0, 1.0) - f) * 0.08
 		porta.append(f * 2.0 * exp(-6.0 * i / (taxa * 0.35)))
 	_sons["porta"] = _wav(porta, taxa)
+	# Moto chegando: ronco que baixa de giro até morrer.
+	var ronco := PackedFloat32Array()
+	var fase := 0.0
+	var dur_moto := 3.0
+	for i in int(taxa * dur_moto):
+		var k := float(i) / (taxa * dur_moto)
+		fase += lerpf(62.0, 21.0, minf(1.0, k * 1.25)) / taxa
+		var pulso := exp(-7.0 * fmod(fase, 1.0)) + 0.7 * exp(-7.0 * fmod(fase + 0.62, 1.0))
+		var corpo := sin(TAU * fase * 2.0) * 0.45 + rng.randf_range(-1.0, 1.0) * 0.3
+		ronco.append(corpo * pulso * minf(1.0, k * 6.0) * clampf((0.93 - k) * 9.0, 0.0, 1.0))
+	_sons["moto"] = _wav(ronco, taxa)
+	# Carro passando ou chegando: motor abafado que cresce e some.
+	var motor := PackedFloat32Array()
+	var fm := 0.0
+	var abafado := 0.0
+	for i in int(taxa * 2.6):
+		var k := float(i) / (taxa * 2.6)
+		fm += lerpf(38.0, 30.0, k) / taxa
+		abafado += (rng.randf_range(-1.0, 1.0) - abafado) * 0.09
+		motor.append((sin(TAU * fm) * 0.4 + sin(TAU * fm * 2.0) * 0.25 + abafado * 1.4) * sin(PI * k))
+	_sons["motor"] = _wav(motor, taxa)
+	# Passos: batida grave do sapato; no molhado, um chiado de água por cima.
+	for nome in ["passo", "passo_molhado"]:
+		var a := PackedFloat32Array()
+		var g := 0.0
+		for i in int(taxa * 0.13):
+			var t := float(i) / taxa
+			var r := rng.randf_range(-1.0, 1.0)
+			g += (r - g) * 0.12
+			var v := (sin(TAU * 95.0 * t) * 0.5 + g * 1.6) * exp(-48.0 * t)
+			if nome == "passo_molhado":
+				v += (r - g) * 0.3 * minf(1.0, t * 60.0) * exp(-30.0 * t)
+			a.append(v)
+		_sons[nome] = _wav(a, taxa)
+	_criar_passos(taxa, rng)
+	# latido (dois) e miado
+	var au := PackedFloat32Array()
+	var gato := PackedFloat32Array()
+	var f1 := 0.0
+	var f2 := 0.0
+	for i in int(taxa * 0.42):
+		var t := fmod(i / float(taxa), 0.21)
+		f1 += TAU * (430.0 - 900.0 * t) / taxa
+		var env := minf(1.0, t * 160.0) * exp(-22.0 * t)
+		au.append((sin(f1) + 0.6 * sin(f1 * 2.0) + 0.4 * sin(f1 * 3.1) + rng.randf_range(-0.5, 0.5)) * 0.42 * env)
+	for i in int(taxa * 0.62):
+		var t := i / (taxa * 0.62)
+		f2 += TAU * (520.0 + 330.0 * sin(PI * pow(t, 0.7)) - 90.0 * t) / taxa
+		var boca := sin(PI * minf(1.0, t * 1.15))
+		gato.append((sin(f2) * 0.5 + sin(f2 * 2.0) * 0.38 * boca + sin(f2 * 3.0) * 0.26 * boca + sin(f2 * 4.0) * 0.1) * 0.5 * pow(sin(PI * minf(1.0, t)), 0.6))
+	_sons["latido"] = _wav(au, taxa)
+	_sons["miado"] = _wav(gato, taxa)
+	_sons["chute"] = _tom([95, 60], 0.09, "seno", 0.7)
+	# Revoada: batidas de asa rápidas que se afastam.
+	var asas := PackedFloat32Array()
+	for i in int(taxa * 1.1):
+		var q := i / float(taxa)
+		var bate := pow(absf(sin(PI * 13.0 * q + sin(q * 9.0))), 6.0)
+		asas.append(randf_range(-1, 1) * bate * 0.34 * (1.0 - q / 1.1) * minf(1.0, q * 30.0))
+	_sons["asas"] = _wav(asas, taxa)
+	# Rádio antigo procurando a estação.
+	var chiado := PackedFloat32Array()
+	var fc := 0.0
+	for i in int(taxa * 1.5):
+		var q := i / float(taxa)
+		fc += (rng.randf_range(-1.0, 1.0) - fc) * (0.25 + 0.2 * sin(q * 7.0))
+		chiado.append((fc * 0.8 + 0.16 * sin(TAU * (700.0 + 420.0 * sin(q * 5.0)) * q)) * 0.55 * minf(1.0, q * 12.0) * clampf((1.5 - q) * 3.0, 0.0, 1.0))
+	_sons["chiado"] = _wav(chiado, taxa)
+	_sons["lata"] = _tom([1870, 2430, 1540, 2110], 0.045, "quadrada", 0.16)
+	_sons["telefone"] = _tom([440, 480, 440, 480, 440, 480], 0.09, "quadrada", 0.14)
+
+
+## Pisada em dois tempos, como sapato de sola: o calcanhar e, logo depois, a ponta.
+## [grave do calcanhar, quanto dura, estalo, chiado de água, segundo tempo]
+func _criar_passos(taxa: int, rng: RandomNumberGenerator) -> void:
+	var pisos := {
+		"madeira": [118.0, 26.0, 0.35, 0.0, 0.62], "piso": [205.0, 48.0, 1.0, 0.0, 0.5],
+		"calcada": [165.0, 44.0, 0.75, 0.22, 0.5], "asfalto": [130.0, 42.0, 0.5, 0.3, 0.45], "poca": [90.0, 30.0, 0.15, 1.0, 0.7],
+	}
+	for nome in pisos:
+		var p: Array = pisos[nome]
+		for v in 4:
+			var a := PackedFloat32Array()
+			var grave: float = p[0] * rng.randf_range(0.92, 1.1)
+			var atraso := rng.randf_range(0.062, 0.085)
+			var g := 0.0
+			var m := 0.0
+			var pico := 0.0
+			for i in int(taxa * (0.34 if nome == "poca" else 0.24)):
+				var t := float(i) / taxa
+				var r := rng.randf_range(-1.0, 1.0)
+				g += (r - g) * 0.16
+				m += (r - m) * 0.5
+				var x := 0.0
+				for k in 2:
+					var u := t - k * atraso
+					if u < 0.0:
+						continue
+					var f: float = 1.0 if k == 0 else p[4]
+					var bate := sin(TAU * grave * (1.0 + 0.25 * k) * u * (1.0 - u * 1.2)) * exp(-p[1] * u)
+					var oco := sin(TAU * grave * 2.7 * u) * exp(-p[1] * 1.6 * u) * (0.45 if nome == "madeira" else 0.2)
+					var estalo: float = (r - g) * exp(-190.0 * u) * p[2]
+					x += (bate * 0.8 + oco + g * 1.1 * exp(-60.0 * u) + estalo) * f
+				var agua: float = p[3]
+				if agua > 0.0:
+					x += (m - g) * agua * minf(1.0, t * 45.0) * exp(-(11.0 if nome == "poca" else 24.0) * t) * (0.7 + 0.3 * sin(t * 190.0 + v))
+				pico = maxf(pico, absf(x))
+				a.append(x)
+			for i in a.size():
+				a[i] *= 0.85 / pico * minf(1.0, (a.size() - i) / 200.0)
+			_sons["pe_%s%d" % [nome, v]] = _wav(a, taxa)

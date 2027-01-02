@@ -27,8 +27,31 @@ func configurar(pasta: String, direcao: String) -> Npc:
 	_alerta.add_theme_constant_override("outline_size", 4)
 	_alerta.position = Vector2(-4, -92)
 	_alerta.visible = alerta
+	_alerta.material = Atmosfera.sem_sombra()
 	add_child(_alerta)
 	return self
+
+
+## Anda até x com a animação de assets/personagens/<pasta>/anim/andar e para
+## olhando para a frente. Sem animação, desliza.
+func caminhar(x: float, velocidade := 60.0) -> void:
+	var pasta := spr.texture.resource_path.get_base_dir()
+	var quadros: Array = []
+	while ResourceLoader.exists("%s/anim/andar/%d.png" % [pasta, quadros.size()]):
+		quadros.append(load("%s/anim/andar/%d.png" % [pasta, quadros.size()]))
+	olhar("east")
+	var parado := spr.texture
+	spr.flip_h = x < position.x
+	alerta = false
+	var andado := 0.0
+	while absf(position.x - x) > 0.5:
+		await get_tree().process_frame
+		var antes := position.x
+		position.x = move_toward(position.x, x, velocidade * get_process_delta_time())
+		andado += absf(position.x - antes)
+		if not quadros.is_empty():
+			spr.texture = quadros[int(andado / 5.0) % quadros.size()]
+	spr.texture = parado
 
 
 func olhar(direcao: String) -> void:

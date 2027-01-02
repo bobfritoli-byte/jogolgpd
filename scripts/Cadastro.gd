@@ -1,6 +1,6 @@
 extends Node2D
-## Autocadastro: quem abre o link do jogo informa nome, de onde é e e-mail,
-## aceita o aviso de privacidade e já pode jogar. Os dados vão para a API
+## Autocadastro, opcional: quem quer entrar no ranking informa nome, de onde é
+## e e-mail e aceita o aviso de privacidade. Os dados vão para a API
 ## (deploy/api.py) e o id fica guardado no aparelho para as próximas vezes.
 
 const AVISO_PADRAO := "Para participar, pedimos seu nome, de onde você é e seu e-mail. Eles servem só para registrar sua participação e suas notas neste treinamento. Não são vendidos nem usados para propaganda. Você pode pedir para ver, corrigir ou apagar seus dados à equipe responsável pelo treinamento."
@@ -18,21 +18,15 @@ var _aviso_texto: Label
 
 func _ready() -> void:
 	Jogo.ambiente(-8.0)
-	add_child(Desenho.new(func(ci): Cenarios.ceu(ci, 640.0)))
-	add_child(Desenho.new(func(ci): Cenarios.silhuetas(ci, 11, -20, 660, 250, 70, 190, Color(0.07, 0.07, 0.14), Color(0.95, 0.7, 0.45, 0.45), 0.18)))
-	add_child(Desenho.new(func(ci): Cenarios.silhuetas(ci, 23, -20, 660, 296, 60, 170, Color(0.1, 0.1, 0.18), Color(0.95, 0.75, 0.5, 0.6), 0.22)))
-	add_child(Desenho.new(func(ci): Cenarios.calcada_e_rua(ci, 640.0, 306.0)))
-	var det := Detetive.new()
-	det.position = Vector2(80, 306)
-	det.set_process(false)
-	add_child(det)
-	add_child(Chuva.new())
+	var fundo := Abertura.new()
+	add_child(fundo)
 
 	var ui := CanvasLayer.new()
 	ui.layer = 5
 	add_child(ui)
 	var painel := PanelContainer.new()
-	painel.position = Vector2(170, 22)
+	painel.position = Vector2(300, 10)
+	painel.visible = false
 	painel.custom_minimum_size = Vector2(330, 0)
 	ui.add_child(painel)
 	var v := VBoxContainer.new()
@@ -40,12 +34,12 @@ func _ready() -> void:
 	painel.add_child(v)
 
 	var titulo := Label.new()
-	titulo.text = "DETETIVE LGPD"
-	titulo.add_theme_font_size_override("font_size", 22)
+	titulo.text = "Ficha do investigador"
+	titulo.add_theme_font_size_override("font_size", 16)
 	titulo.add_theme_color_override("font_color", Color(0.75, 1.0, 0.97))
 	v.add_child(titulo)
 	var sub := Label.new()
-	sub.text = "Cadastre-se para começar a investigação"
+	sub.text = "Para participar do ranking dos detetives"
 	sub.add_theme_font_size_override("font_size", 11)
 	sub.add_theme_color_override("font_color", Color(1, 0.5, 0.55))
 	v.add_child(sub)
@@ -60,6 +54,7 @@ func _ready() -> void:
 	aceite = CheckBox.new()
 	aceite.text = "Li e concordo com o aviso de privacidade"
 	aceite.add_theme_font_size_override("font_size", 10)
+	Abertura.vestir_caixinha(aceite)
 	linha.add_child(aceite)
 	var ler := Button.new()
 	ler.text = "Ler aviso"
@@ -69,11 +64,13 @@ func _ready() -> void:
 	ranking = CheckBox.new()
 	ranking.text = "Quero aparecer com meu nome no ranking (opcional)"
 	ranking.add_theme_font_size_override("font_size", 10)
+	Abertura.vestir_caixinha(ranking)
 	v.add_child(ranking)
 
 	entrar = Button.new()
-	entrar.text = "Entrar e jogar"
+	entrar.text = "Participar"
 	entrar.add_theme_font_size_override("font_size", 14)
+	Abertura.destacar(entrar)
 	entrar.pressed.connect(_enviar)
 	v.add_child(entrar)
 	estado = Label.new()
@@ -82,6 +79,18 @@ func _ready() -> void:
 	estado.add_theme_font_size_override("font_size", 10)
 	estado.add_theme_color_override("font_color", Color(1, 0.7, 0.55))
 	v.add_child(estado)
+
+	if not ProjectSettings.get_setting("detetive/cadastro_obrigatorio", false):
+		var voltar := Button.new()
+		voltar.text = "Agora não, voltar"
+		voltar.position = Vector2(80, 206)
+		voltar.visible = false
+		voltar.add_theme_font_size_override("font_size", 12)
+		voltar.pressed.connect(func():
+			Jogo.som("blip")
+			Jogo.ir("res://cenas/Titulo.tscn"))
+		ui.add_child(voltar)
+		fundo.pronto.connect(func(): voltar.visible = true)
 
 	for c in [nome, origem, email]:
 		c.text_submitted.connect(func(_t): _proximo(c))
@@ -114,7 +123,9 @@ func _ready() -> void:
 	fechar.pressed.connect(_fechar_aviso)
 	jv.add_child(fechar)
 
-	nome.call_deferred("grab_focus")
+	fundo.pronto.connect(func():
+		Abertura.deslizar(painel)
+		nome.grab_focus())
 	_carregar_aviso()
 
 
@@ -129,6 +140,7 @@ func _campo(pai: Control, rotulo: String, dica: String, limite: int) -> LineEdit
 	e.max_length = limite
 	e.custom_minimum_size = Vector2(314, 24)
 	e.add_theme_font_size_override("font_size", 12)
+	Abertura.vestir_campo(e)
 	pai.add_child(e)
 	return e
 
@@ -170,7 +182,7 @@ func validar() -> String:
 	if re.search(email.text.strip_edges()) == null:
 		return "Confira o e-mail: ele precisa ter o formato nome@exemplo.com."
 	if not aceite.button_pressed:
-		return "Para jogar, leia e aceite o aviso de privacidade."
+		return "Para participar, leia e aceite o aviso de privacidade."
 	return ""
 
 
@@ -197,7 +209,6 @@ func _enviar() -> void:
 		dados.erase("aceite")
 		dados["id"] = str(r["dados"]["id"])
 		Jogo.participante = dados
-		Jogo.melhores = {}
 		Jogo.salvar_participante()
 		Jogo.som("acerto")
 		Jogo.ir("res://cenas/Titulo.tscn")

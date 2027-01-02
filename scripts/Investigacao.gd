@@ -6,6 +6,10 @@ extends Cena
 ##   ["falar", [[quem, texto], ...]]     ["examinar"]
 ##   ["lupa", cfg]  ["ligacao", cfg]  ["quiz", cfg]  ["ordem", cfg]
 ##   ["anotar", id, titulo, texto]       ["olhar", npc, direcao]   ["som", nome]
+##   ["taxi", npc, x]: um táxi leva o personagem   ["entrar"]: entra na farmácia
+##   ["encerrar_video"]: a TV da diretoria mostra que a chamada acabou
+## (táxi e farmácia só no cenário "quarteirao"; lá, o x de dentro da farmácia
+## é FARMACIA_X mais a posição na sala)
 
 const CHAO := 300.0
 
@@ -13,6 +17,10 @@ var d: Dictionary
 var npcs := {}
 var etapa := 0
 var largura := 760.0
+const FARMACIA_X := 2400.0
+var _rua: Quarteirao
+var _farmacia: Farmacia
+var _diretoria: Diretoria
 
 
 func _ready() -> void:
@@ -27,6 +35,7 @@ func _ready() -> void:
 		add_child(npc)
 		npcs[n["nome"]] = npc
 	preparar(largura, float(d.get("inicio_x", 70)), CHAO)
+	detetive.molhado = _rua != null
 	for e in d.get("extras", []):
 		adicionar(float(e["x"]), float(e.get("raio", 40)), e["rotulo"], _extra.bind(e))
 	var etapas: Array = d["etapas"]
@@ -81,6 +90,18 @@ func _acao(a: Array, x: float) -> void:
 			await Jogo.dialogo.falar(a[1])
 		"examinar":
 			await examinar_em(x)
+		"taxi":
+			if _rua and npcs.has(a[1]):
+				Jogo.bloquear()
+				detetive.olhar_para(float(a[2]))
+				await _rua.taxi(npcs[a[1]], float(a[2]))
+				Jogo.liberar()
+		"encerrar_video":
+			if _diretoria:
+				_diretoria.encerrada = true
+				Jogo.som("erro", -8.0)
+		"entrar":
+			await _entrar_farmacia()
 		"som":
 			Jogo.som(a[1])
 		"olhar":
@@ -120,6 +141,41 @@ func _acao(a: Array, x: float) -> void:
 			await p.concluido
 
 
+## Escurece, leva o detetive e a câmera para dentro da farmácia e clareia.
+func _entrar_farmacia() -> void:
+	Jogo.bloquear()
+	Jogo.som("porta")
+	var camada := CanvasLayer.new()
+	camada.layer = 90
+	add_child(camada)
+	var preto := ColorRect.new()
+	preto.color = Color(0, 0, 0, 0)
+	preto.set_anchors_preset(Control.PRESET_FULL_RECT)
+	camada.add_child(preto)
+	var tw := create_tween()
+	tw.tween_property(preto, "color:a", 1.0, 0.3)
+	await tw.finished
+	_rua.pausar()
+	_rua.clima.relampagos = false
+	_rua.clima.definir_base(Farmacia.LUZ)
+	_farmacia.acender(_rua.clima)
+	Jogo.ambiente(-18.0)
+	detetive.molhado = false
+	detetive.limite_min = FARMACIA_X + 24.0
+	detetive.limite_max = FARMACIA_X + Farmacia.LARGURA - 24.0
+	detetive.position.x = FARMACIA_X + Farmacia.X_ENTRADA
+	camera.limit_right = int(FARMACIA_X + Farmacia.LARGURA)
+	camera.limit_left = int(FARMACIA_X)
+	camera.position.x = 0.0
+	camera.reset_smoothing()
+	tw = create_tween()
+	tw.tween_interval(0.15)
+	tw.tween_property(preto, "color:a", 0.0, 0.35)
+	await tw.finished
+	camada.queue_free()
+	Jogo.liberar()
+
+
 # ---------------------------------------------------------------- cenário
 
 func _montar_cenario(nome: String) -> void:
@@ -134,10 +190,17 @@ func _montar_cenario(nome: String) -> void:
 			camada.layer = 2
 			add_child(camada)
 			camada.add_child(Chuva.new())
+		"quarteirao":
+			_rua = Quarteirao.new().montar(CHAO, float(opcoes.get("ponto_x", 300)))
+			add_child(_rua)
+			_farmacia = Farmacia.new()
+			_farmacia.position.x = FARMACIA_X
+			add_child(_farmacia)
 		"hospital":
 			add_child(Desenho.new(func(ci): Ambientes.hospital(ci, largura, CHAO, opcoes), 0.0, true))
 		"diretoria":
-			add_child(Desenho.new(func(ci): Ambientes.diretoria(ci, largura, CHAO, opcoes), 0.0, true))
+			_diretoria = Diretoria.new()
+			add_child(_diretoria)
 		_:
 			add_child(Desenho.new(func(ci): Ambientes.casa(ci, largura, CHAO, opcoes), 0.0, true))
 	for n in d.get("letreiros", []):
