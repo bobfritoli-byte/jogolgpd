@@ -65,8 +65,8 @@ Desempenho em celular, volume dos passos e dificuldade da perseguição com joga
 - Para desfazer: volte `Titulo.gd` e `Dialogo.gd` e apague os arquivos novos acima, `cenas/Historia.tscn` e `assets/historia/`.
 - `scripts/Quadra3D.gd` (`tenda`), `Mente.gd` e `Computador.gd`: a tenda da Zaíra. `Mente.gd` é o grafo das provas (nós, ligações e textos ficam nas constantes do começo). A barra "Clareza" cai com erros, paga uma ajuda nos papéis e volta inteira ao pensar na tenda.
 - **Para ligar o jogo da Zaíra:** preencha `JOGO_DA_ZAIRA` no começo de `scripts/Computador.gd` com um endereço `https://` ou uma cena `res://`.
-- Música "A Última Ficha" (`assets/musica/ultima_ficha.ogg`) toca na rua e abaixa nos interiores. Botão "Música" na tela inicial e no jogo, ou tecla M.
-- Na tenda toca `assets/musica/zaira.ogg` (o mantra da Zaíra), no radinho dela. Cada lugar escolhe a sua em `Historia.gd`, com `Jogo.trilha(nome)`.
+- Música "A Última Ficha" (`assets/musica/ultima_ficha.mp3`) toca na rua e abaixa nos interiores. Botão "Música" na tela inicial e no jogo, ou tecla M.
+- Na tenda toca `assets/musica/zaira.mp3` (o mantra da Zaíra), no radinho dela. Cada lugar escolhe a sua em `Historia.gd`, com `Jogo.trilha(nome)`.
 - A rua ganhou vida: Bar Noir com mesas de ferro e quatro fregueses, garçom, mais pedestres, dois cachorros, dois gatos e o ligeirinho Inter 2 parado na estação-tubo. Tudo em `Quadra3D.gd` (`_mesas_do_bar`, `_ligeirinho`) e `Historia.gd` (`_povoar`, `_mover_bichos`). Depois do carinho, o caramelo segue o detetive.
 - `assets/bichos/`: animais do Quaternius (CC0, domínio público), refeitos por `tools/preparar_bichos.py` a partir de `ShibaInu.gltf` e `Husky.gltf` do pacote Ultimate Animated Animals.
 - O criador do jogo está na rua: Rodgers, ao lado do sedã prata, dá uma dica conforme a etapa do caso. As falas ficam em `Fase1.gd` (`_rodgers`, `dica` e `dica_extra`), o carro em `Carro3D.gd` (material com reflexo da rua) e `tools/modelar_carro.py` (forma e pintura, desenho próprio sem marca e com placa inventada; refaz `assets/carro/`) e o lugar dos dois nas constantes `CARRO` e `CRIADOR` de `Quadra3D.gd`. Retrato: `assets/historia/rodgers_rosto.png`.
@@ -143,3 +143,11 @@ A porta "Perseguição" da tela inicial virou "Passeio de moto". As perseguiçõ
 - A perseguição antiga (`Perseguicao.gd` e `Perseguicao3D.gd`) continua nos arquivos, e a 2D segue como caso extra da Academia.
 - Testar só a moto: `SO=historiam godot --headless --path . res://tests/teste.tscn`
 - Falta testar: celular de verdade, sons e dificuldade com jogadores.
+
+## Correção: a página recarregava ao entrar na tenda, e o som no celular
+
+- Na web, o motor abria cada música inteira na memória (uns 120 MB por troca). Na tenda entrava a terceira, e o celular podia derrubar a página. Agora `scripts/Musica.gd` toca a música aos poucos, pelo navegador: o som usado na tenda caiu de 515 MB para 16 MB.
+- As músicas passaram de OGG para MP3, que todo navegador toca.
+- O som é acordado a cada toque na tela. No iPhone, o jogo pede para tocar mesmo com a chave de silencioso ligada.
+- O progresso é salvo antes de entrar em qualquer lugar.
+- `build/web/index.html` leva o tocador antes do motor. Se exportar com `--export-release`, o jogo ainda o cria sozinho, desde que a página permita `eval`.

@@ -76,7 +76,7 @@ var _players: Array = []
 var _proximo_player := 0
 var _vez_do_passo := 0
 var _chuva: AudioStreamPlayer
-var _musica: AudioStreamPlayer
+var _musica: Musica
 var _trilha := "fundo"
 var _trilha_tw: Tween
 var _trilha_pos := {}               # onde cada música parou, para continuar dali
@@ -486,12 +486,12 @@ func som(nome: String, volume_db := 0.0) -> void:
 
 ## Troca a música de fundo (nome de um arquivo em assets/musica), com passagem suave.
 func trilha(nome: String, menos_db := 0.0) -> void:
-	if nome == _trilha or not ResourceLoader.exists("res://assets/musica/%s.ogg" % nome):
+	if nome == _trilha or not ResourceLoader.exists("res://assets/musica/%s.mp3" % nome):
 		volume_trilha(menos_db)
 		return
 	_trilha_pos[_trilha] = _musica.get_playback_position()
 	_trilha = nome
-	var nova: AudioStream = load("res://assets/musica/%s.ogg" % nome)
+	var nova: AudioStream = load("res://assets/musica/%s.mp3" % nome)
 	nova.loop = true
 	if _trilha_tw:
 		_trilha_tw.kill()
@@ -656,11 +656,11 @@ func _criar_sons() -> void:
 		m[i] = v * 0.22
 	var ajustes := ConfigFile.new()
 	musica_ligada = ajustes.load(ARQ_AJUSTES) != OK or bool(ajustes.get_value("som", "musica", true))
-	_musica = AudioStreamPlayer.new()
+	_musica = Musica.new()
 	_musica.stream = _wav(m, taxa, true)
 	_musica.volume_db = -6.0
 	# Se existir uma trilha em arquivo (ex.: feita no Gemini), ela substitui o drone.
-	for caminho in ["res://assets/musica/fundo.ogg", "res://assets/musica/fundo.mp3"]:
+	for caminho in ["res://assets/musica/fundo.mp3", "res://assets/musica/fundo.ogg"]:
 		if ResourceLoader.exists(caminho):
 			var trilha = load(caminho)
 			trilha.loop = true

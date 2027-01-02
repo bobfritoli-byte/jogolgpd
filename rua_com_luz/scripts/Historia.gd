@@ -467,6 +467,7 @@ func entrar(novo: String, direto := false) -> void:
 	_ocupado = true
 	Jogo.bloquear()
 	var antes := lugar
+	_salvar()  # antes da parte pesada: se o navegador cair, continua daqui
 	if not direto:
 		Jogo.som("porta")
 		await create_tween().tween_property(Jogo._fade, "color:a", 1.0, 0.3).finished

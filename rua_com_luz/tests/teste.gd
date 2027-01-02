@@ -827,7 +827,7 @@ func historia() -> void:
 		await investigar(h, "p_tenda")
 		ok(h.lugar == "tenda", "história: entra na tenda da Zaíra")
 		await esperar(50)
-		ok(jogo._trilha == "zaira" and jogo._musica.stream.resource_path.ends_with("zaira.ogg"), "música: a tenda tem a da Zaíra")
+		ok(jogo._trilha == "zaira" and jogo._musica.stream.resource_path.ends_with("zaira.mp3"), "música: a tenda tem a da Zaíra")
 		await computador(h)
 		for id in ["Ouvir o radinho", "Olhar o retrato", "Ver a carta no chão", "Olhar a bola de cristal"]:
 			await investigar(h, id)
@@ -837,7 +837,7 @@ func historia() -> void:
 		ok(h.fase.etapa == Fase1.CONTAR and h.grafo.size() == Fase1.TOTAL, "história: %d provas ligadas mostram o caminho do dado" % h.grafo.size())
 		await investigar(h, "sai")
 		await esperar(50)
-		ok(jogo._trilha == "ultima_ficha" and jogo._musica.stream.resource_path.ends_with("ultima_ficha.ogg"), "música: na rua volta A Última Ficha")
+		ok(jogo._trilha == "ultima_ficha" and jogo._musica.stream.resource_path.ends_with("ultima_ficha.mp3"), "música: na rua volta A Última Ficha")
 		await investigar(h, "p_casa")
 		ok(caminhar(h, "lourdes"), "história: volta à Dona Lourdes")
 		h.agir()
